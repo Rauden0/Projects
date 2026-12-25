@@ -80,6 +80,13 @@ impl Handler<ClientActorMessage> for Lobby {
                         let msg = if other == pid { private_msg.clone() } else { public_msg.clone() };
                         self.send_server_msg(other, msg);
                     }
+                } else if let ServerMessage::PlayerRobbed { thief_id, victim_id, .. } = &msg {
+                    // Only the two players may learn which card was stolen.
+                    let public_msg = ServerMessage::PlayerRobbed { thief_id: *thief_id, victim_id: *victim_id, resource: None };
+                    for other in game.player_ids.clone() {
+                        let is_involved = other == *thief_id || other == *victim_id;
+                        self.send_server_msg(other, if is_involved { msg.clone() } else { public_msg.clone() });
+                    }
                 } else {
                     self.broadcast_to_game(&gid, msg.clone());
                 }

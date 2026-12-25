@@ -1,6 +1,7 @@
 use super::*;
 use crate::game::entities::board::{Board, Coordinates};
 use crate::game::entities::bonus_points::BonusCard;
+use crate::game::entities::building::VertexBuilding;
 use crate::game::entities::turn_manager::TurnManager;
 use shared::ResourceType::*;
 use shared::{ClientRequest as Request, GamePhase, ResourceType, Resources};
@@ -86,7 +87,7 @@ fn year_of_plenty_refuses_what_the_bank_does_not_have() {
     game.year_of_plenty_pending = Some(a);
 
     assert!(act(&mut game, a, Request::YearOfPlentyChoice { resource1: Desert, resource2: Ore }).is_err());
-    game.turn_manager.bank.game_resources.take(Ore, 49);
+    game.turn_manager.bank.game_resources.take(Ore, 18);
     assert!(act(&mut game, a, Request::YearOfPlentyChoice { resource1: Ore, resource2: Ore }).is_err());
     assert_eq!(cards(&game, a), 0);
 
@@ -161,7 +162,7 @@ fn half_of_the_cards_is_discarded_and_returned_to_the_bank() {
     assert!(act(&mut game, a, discard(5)).is_err());
     assert!(act(&mut game, a, discard(4)).is_ok());
     assert_eq!(cards(&game, a), 5);
-    assert_eq!(game.turn_manager.bank.game_resources.amount_of(Ore), 54);
+    assert_eq!(game.turn_manager.bank.game_resources.amount_of(Ore), 23);
 }
 
 #[test]
@@ -268,4 +269,40 @@ fn the_desert_has_no_number_wherever_it_is() {
             assert_eq!(hex.resource == Desert, hex.number == 0);
         }
     }
+}
+
+#[test]
+fn a_trade_needs_different_resources_and_another_player() {
+    let (mut game, a, b) = game();
+    give(&mut game, a, &[Ore], 3);
+    let offer = |target_player_id, request| Request::TradeOffer {
+        target_player_id,
+        offer: Resources { ore: 3, ..Default::default() },
+        request,
+    };
+    let wood = Resources { lumber: 1, ..Default::default() };
+
+    assert!(act(&mut game, a, offer(None, Resources { ore: 1, ..Default::default() })).is_err());
+    assert!(act(&mut game, a, offer(Some(a), wood.clone())).is_err());
+    assert!(act(&mut game, a, offer(Some(Uuid::new_v4()), wood.clone())).is_err());
+    assert!(act(&mut game, a, offer(Some(b), wood)).is_ok());
+}
+
+#[test]
+fn an_empty_bank_pays_only_a_single_player() {
+    let (mut game, a, b) = game();
+    let hex = game.turn_manager.board.hexes.values().find(|h| h.number != 0).unwrap().clone();
+    // A robber in the desert blocks nothing and only this hex has buildings.
+    let board = &mut game.turn_manager.board;
+    board.hexes.retain(|coord, _| *coord == hex.coord);
+    board.build_vertex(a, hex.adjacent_vertices[0], VertexBuilding::City);
+    game.turn_manager.bank.game_resources.take(hex.resource, 18);
+
+    let tm = &mut game.turn_manager;
+    assert_eq!(tm.bank.give_resources_for_roll(&tm.board, hex.number, &tm.robber), vec![(a, hex.resource, 1)]);
+
+    tm.bank.game_resources.add(hex.resource, 2);
+    tm.board.build_vertex(b, hex.adjacent_vertices[2], VertexBuilding::Settlement);
+    assert!(tm.bank.give_resources_for_roll(&tm.board, hex.number, &tm.robber).is_empty());
+    assert_eq!(tm.bank.game_resources.amount_of(hex.resource), 2);
 }

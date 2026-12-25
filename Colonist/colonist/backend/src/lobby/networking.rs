@@ -110,6 +110,18 @@ impl Lobby
                 count: game.required_discard(pid) as usize,
             });
         }
+        for trade in game.pending_trades.values() {
+            let is_offered = trade.target_player_id.is_none_or(|target| target == pid) && !trade.declined_by.contains(&pid);
+            if trade.proposer_id == pid || is_offered {
+                self.send_server_msg(pid, shared::ServerMessage::TradeProposed {
+                    offer_id: trade.offer_id,
+                    proposer_id: trade.proposer_id,
+                    target_player_id: trade.target_player_id,
+                    offering: trade.offering.clone(),
+                    requesting: trade.requesting.clone(),
+                });
+            }
+        }
         if game.turn_manager.current_player_id != pid {
             return;
         }

@@ -58,7 +58,8 @@ async fn main() -> Result<(), io::Error> {
 
     HttpServer::new(move || {
         App::new()
-            .wrap(middleware::Logger::default())
+            // %U is the path only, the query contains the secret ID of the player.
+            .wrap(middleware::Logger::new("%a %U %s %b %T"))
             .app_data(web::Data::new(lobby.clone()))
             .service(network::routes::ws_index)
     })

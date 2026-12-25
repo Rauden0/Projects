@@ -223,7 +223,11 @@ impl GameState {
 
                     match structure_type.as_str() {
                         "SETTLEMENT" => self.settlements.update(|s| s.push(building)),
-                        "CITY" => self.cities.update(|c| c.push(building)),
+                        "CITY" => {
+                            // The city replaces the settlement.
+                            self.settlements.update(|s| s.retain(|b| (b.x, b.y) != (building.x, building.y)));
+                            self.cities.update(|c| c.push(building));
+                        }
                         "ROAD" => {
                             self.roads.update(|r| r.push(building));
                             // If it's me and I was using free roads, decrement the counter
@@ -387,7 +391,7 @@ impl GameState {
                         let res_name = format!("{:?}", res);
                         self.messages.update(|m| m.push(format!("{} stole {} from {}", thief_name, res_name, victim_name)));
                     } else {
-                        self.messages.update(|m| m.push(format!("{} couldn't rob {} (no cards)", thief_name, victim_name)));
+                        self.messages.update(|m| m.push(format!("{} stole a card from {}", thief_name, victim_name)));
                     }
                 }
                 ServerMessage::MustDiscardCards { player_id, count } => {
@@ -544,7 +548,12 @@ impl GameState {
                         .unwrap_or_else(|| format!("Player {}", player_id));
 
                     // Calculate the ratio used based on player's ports
-                    let ratio = self.get_best_ratio(gave);
+                    let ports = self.players.get_untracked()
+                        .into_iter()
+                        .find(|p| p.player_id == player_id)
+                        .map(|p| p.ports)
+                        .unwrap_or_default();
+                    let ratio = best_ratio(&ports, gave);
 
                     let gave_name = match gave {
                         shared::ResourceType::Brick => "Brick",
@@ -756,36 +765,39 @@ impl GameState {
 
     /// Calculate the best trading ratio for a given resource based on player's ports
     pub fn get_best_ratio(&self, resource: shared::ResourceType) -> u8 {
-        let ports = self.my_ports.get();
-        let mut ratio = 4u8; // Default 4:1
+        best_ratio(&self.my_ports.get(), resource)
+    }
+}
 
-        for port in &ports {
-            match port {
-                shared::PortType::ThreeToOne => {
-                    ratio = ratio.min(3);
-                }
-                shared::PortType::TwoToOne(res) => {
-                    // Check if this 2:1 port matches the resource
-                    let matches = match (res, &resource) {
-                        (shared::ResourceType::Brick, shared::ResourceType::Brick) => true,
-                        (shared::ResourceType::Wood, shared::ResourceType::Wood) => true,
-                        (shared::ResourceType::Wool, shared::ResourceType::Wool) |
-                        (shared::ResourceType::Wool, shared::ResourceType::Sheep) |
-                        (shared::ResourceType::Sheep, shared::ResourceType::Wool) |
-                        (shared::ResourceType::Sheep, shared::ResourceType::Sheep) => true,
-                        (shared::ResourceType::Wheat, shared::ResourceType::Wheat) => true,
-                        (shared::ResourceType::Ore, shared::ResourceType::Ore) => true,
-                        _ => false,
-                    };
-                    if matches {
-                        return 2; // 2:1 is the best possible
-                    }
+fn best_ratio(ports: &[shared::PortType], resource: shared::ResourceType) -> u8 {
+    let mut ratio = 4u8; // Default 4:1
+
+    for port in ports {
+        match port {
+            shared::PortType::ThreeToOne => {
+                ratio = ratio.min(3);
+            }
+            shared::PortType::TwoToOne(res) => {
+                // Check if this 2:1 port matches the resource
+                let matches = match (res, &resource) {
+                    (shared::ResourceType::Brick, shared::ResourceType::Brick) => true,
+                    (shared::ResourceType::Wood, shared::ResourceType::Wood) => true,
+                    (shared::ResourceType::Wool, shared::ResourceType::Wool) |
+                    (shared::ResourceType::Wool, shared::ResourceType::Sheep) |
+                    (shared::ResourceType::Sheep, shared::ResourceType::Wool) |
+                    (shared::ResourceType::Sheep, shared::ResourceType::Sheep) => true,
+                    (shared::ResourceType::Wheat, shared::ResourceType::Wheat) => true,
+                    (shared::ResourceType::Ore, shared::ResourceType::Ore) => true,
+                    _ => false,
+                };
+                if matches {
+                    return 2; // 2:1 is the best possible
                 }
             }
         }
-
-        ratio
     }
+
+    ratio
 }
 
 const RECONNECT_DELAY_MS: u32 = 2_000;
@@ -817,7 +829,7 @@ async fn run_connection(state: GameState, ws: WebSocket) {
 }
 
 pub fn provide_game_state() {
-    let player_id_to_use = (|| {
+    let secret_player_id = (|| {
         let window = web_sys::window()?;
         let storage = window.local_storage().ok()??;
         if let Ok(Some(id_str)) = storage.get_item("catan_player_id") {
@@ -840,7 +852,7 @@ pub fn provide_game_state() {
 
         // Game state
         game_id: create_rw_signal(None),
-        player_id: create_rw_signal(Some(player_id_to_use)),
+        player_id: create_rw_signal(None), // The server sends the public ID
         players: create_rw_signal(Vec::new()),
         current_turn_player: create_rw_signal(Uuid::nil()),
         my_resources: create_rw_signal(Resources::default()),
@@ -887,7 +899,7 @@ pub fn provide_game_state() {
 
     spawn_local(async move {
         let server = option_env!("COLONIST_WS_URL").unwrap_or("ws://127.0.0.1:8080/ws");
-        let ws_url = format!("{}?id={}", server, player_id_to_use);
+        let ws_url = format!("{}?id={}", server, secret_player_id);
         loop {
             state.is_connecting.set(true);
             match WebSocket::open(&ws_url) {

@@ -6,11 +6,12 @@ use crate::game::entities::development_card::{DevCardState, DevelopmentCard};
 use crate::game::entities::player::Player;
 use crate::game::entities::resources::ResourceSet;
 use crate::game::entities::robber::Robber;
+use log::info;
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use uuid::Uuid;
 use shared::ResourceType;
-const RESOURCES: u32 = 50;
+const RESOURCES: u32 = 19;
 #[serde_as]
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Bank {
@@ -65,6 +66,7 @@ impl Bank {
     pub fn give_resources_for_roll(&mut self, board: &Board, dice_number: u8, robber: &Robber) -> Vec<(Uuid, ResourceType, u32)> {
         let mut pending: Vec<(Uuid, ResourceType, u32)> = Vec::new();
         let mut totals: HashMap<ResourceType, u32> = HashMap::new();
+        let mut receivers: HashMap<ResourceType, HashSet<Uuid>> = HashMap::new();
 
         for hex in board.hexes.values() {
             if hex.number != dice_number
@@ -89,19 +91,21 @@ impl Bank {
 
                 pending.push((player_id, hex.resource, amount));
                 *totals.entry(hex.resource).or_insert(0) += amount;
+                receivers.entry(hex.resource).or_default().insert(player_id);
             }
         }
 
         let mut can_distribute: HashSet<ResourceType> = HashSet::new();
         for (res, &needed) in &totals {
             let available = self.game_resources.amount_of(*res);
-            if available < needed {
-                println!(
+            // When the bank runs out, nobody gets the resource, unless only one player should.
+            if available >= needed || receivers[res].len() == 1 {
+                can_distribute.insert(*res);
+            } else {
+                info!(
                     "Bank does not have enough {:?}: needed {}, available {}",
                     res, needed, available
                 );
-            } else {
-                can_distribute.insert(*res);
             }
         }
 
@@ -111,6 +115,10 @@ impl Bank {
                 continue;
             }
 
+            let amount = amount.min(self.game_resources.amount_of(res));
+            if amount == 0 {
+                continue;
+            }
             self.game_resources.take(res, amount);
             if let Some(player) = self.players.get_mut(&player_id) {
                 player.add_resource(res, amount);
@@ -127,8 +135,6 @@ impl Bank {
         player_id: Uuid,
         settlement_pos: Coordinates,
     ) {
-        use log::info;
-
         info!(
             "Player {} placing second settlement at {:?}, distributing initial resources",
             player_id, settlement_pos

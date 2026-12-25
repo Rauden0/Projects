@@ -505,6 +505,13 @@ fn DiscardCardsModal() -> impl IntoView {
         }
     };
 
+    let timer = store_value::<Option<leptos_dom::helpers::IntervalHandle>>(None);
+    on_cleanup(move || {
+        if let Some(Some(handle)) = timer.try_get_value() {
+            handle.clear();
+        }
+    });
+
     // Start countdown timer and handle auto-discard
     create_effect(move |prev_handle: Option<Option<leptos_dom::helpers::IntervalHandle>>| {
         // Clean up previous interval if it exists
@@ -618,7 +625,10 @@ fn DiscardCardsModal() -> impl IntoView {
                 },
                 std::time::Duration::from_secs(1),
             ) {
-                Ok(handle) => Some(handle),
+                Ok(handle) => {
+                    timer.set_value(Some(handle));
+                    Some(handle)
+                }
                 Err(_) => {
                     logging::error!("Failed to create interval");
                     None
@@ -1166,32 +1176,26 @@ fn IncomingTradeItem(trade: crate::state::PendingTradeOffer) -> impl IntoView {
     // Timer state - seconds remaining
     let (seconds_left, set_seconds_left) = create_signal(TRADE_TIMEOUT_SECONDS);
 
-    // Set up timer interval to update countdown
-    create_effect(move |prev_handle: Option<Option<leptos_dom::helpers::IntervalHandle>>| {
-        // Clean up previous interval if it exists
-        if let Some(Some(handle)) = prev_handle {
+    // Update the countdown every second, until the offer is answered or the time is up
+    let timer = set_interval_with_handle(
+        move || {
+            let elapsed = (js_sys::Date::now() - received_at) / 1000.0; // Convert ms to seconds
+            let remaining = TRADE_TIMEOUT_SECONDS - elapsed;
+
+            if remaining >= 0.0 {
+                set_seconds_left.set(remaining);
+            } else if seconds_left.get_untracked() > 0.0 {
+                // Auto-decline the trade, only once
+                set_seconds_left.set(0.0);
+                state.send(ClientRequest::TradeResponse { offer_id, accept: false });
+            }
+        },
+        std::time::Duration::from_secs(1),
+    ).ok();
+    on_cleanup(move || {
+        if let Some(handle) = timer {
             handle.clear();
         }
-
-        // Start a new interval that updates every second
-        let handle = set_interval_with_handle(
-            move || {
-                let now = js_sys::Date::now();
-                let elapsed = (now - received_at) / 1000.0; // Convert ms to seconds
-                let remaining = TRADE_TIMEOUT_SECONDS - elapsed;
-
-                if remaining < 0.0 {
-                    // Auto-decline the trade
-                    set_seconds_left.set(0.0);
-                    state.send(ClientRequest::TradeResponse { offer_id, accept: false });
-                } else {
-                    set_seconds_left.set(remaining);
-                }
-            },
-            std::time::Duration::from_secs(1),
-        );
-
-        handle.ok()
     });
 
     let proposer_name = state.players.get()

@@ -54,7 +54,7 @@ pub fn MainMenu() -> impl IntoView {
                         <div class="max-h-64 overflow-y-auto space-y-2 pr-2 custom-scrollbar min-h-[100px]">
                             <For
                                 each=move || state.lobby_games.get()
-                                key=|g| g.0.clone()
+                                key=|g| g.clone()
                                 children=move |lobby| view! { <LobbyItem lobby=lobby state=state /> }
                             />
 

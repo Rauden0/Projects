@@ -39,6 +39,11 @@ pub fn handle_buy_dev_card(pid: Uuid, game: &mut GameInstance) -> Result<ServerM
 pub fn handle_play_dev_card(pid: Uuid, card: shared::DevCardType, target: Option<shared::DevCardTarget>, game: &mut GameInstance) -> Result<ServerMessage, String> {
     game.require_free_turn(pid)?;
 
+    // The choice could never be made, so the game would be blocked.
+    if card == shared::DevCardType::YearOfPlenty && game.turn_manager.bank.game_resources.get_cards_total() < 2 {
+        return Err("The bank does not have two resources".to_string());
+    }
+
     game.turn_manager.play_development_card(card.clone(), target)
         .map(|_| {
             // If a knight was played, the player must move the robber

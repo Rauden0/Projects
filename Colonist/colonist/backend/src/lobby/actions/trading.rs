@@ -49,6 +49,14 @@ pub fn handle_trade_offer(
         return Err("Both sides of a trade have to give something".to_string());
     }
 
+    // Giving cards away is not allowed, not even hidden in a trade like 3 ore for 1 ore.
+    if offering.amounts.iter().any(|(res, amount)| *amount > 0 && ResourceSet::from(&request).amount_of(*res) > 0) {
+        return Err("You cannot trade a resource for the same resource".to_string());
+    }
+    if target_player_id.is_some_and(|target| target == pid || !game.player_ids.contains(&target)) {
+        return Err("Choose another player of this game".to_string());
+    }
+
     // Check if proposer has the resources
     let can_afford = game.turn_manager.bank.players.get(&pid)
         .is_some_and(|player| player.can_pay(&offering));
