@@ -63,6 +63,8 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
         return View(vm);
     }
     
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> DecreaseItemQuantity(int id)
     {
         if (await GetUserIdAsync() is not { } userId)
@@ -80,6 +82,8 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
         return RedirectToAction(nameof(Index));
     }
     
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> IncreaseItemQuantity(int id)
     {
         if (await GetUserIdAsync() is not { } userId)

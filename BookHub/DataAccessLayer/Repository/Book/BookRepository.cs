@@ -26,4 +26,8 @@ public class BookRepository : Repository<Models.Book>, IBookRepository
     public async Task<bool> TryDecrementStockAsync(int id, int quantity) =>
         await Context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE Books SET StockQuantity = StockQuantity - {quantity} WHERE Id = {id} AND IsRemoved = 0 AND StockQuantity >= {quantity}") == 1;
+
+    public async Task IncrementStockAsync(int id, int quantity) =>
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE Books SET StockQuantity = StockQuantity + {quantity} WHERE Id = {id}");
 }

@@ -36,7 +36,7 @@ public class PublishersController : ControllerBase
     public async Task<IActionResult> CreateAsync([FromBody] CreatePublisherDto dto)
     {
         var publisher = await _service.CreateAsync(dto);
-        return Ok(publisher);
+        return publisher.Match<IActionResult>(Ok, ex => BadRequest(ex.Message));
     }
 
     [HttpPut]

@@ -23,7 +23,7 @@ public class LocalImageRepository : IImageRepository
 
     public bool Delete(string path)
     {
-        var filePath = Path.Combine(_rootPath, path.TrimStart('/').Replace("/", "\\"));
+        var filePath = Path.Combine(_rootPath, path.TrimStart('/'));
         if (File.Exists(filePath))
         {
             File.Delete(filePath);

@@ -35,7 +35,7 @@ public class CachedPublisherService : IPublisherService
 
     public async Task<Result<List<PublisherDto>>> GetPublishers(ODataQueryOptions<PublisherDto>? options)
     {
-        if (options == null || options.Filter == null)
+        if (options == null)
         {
             return await _cache.GetOrCreateAsync(ListKey, entry =>
             {

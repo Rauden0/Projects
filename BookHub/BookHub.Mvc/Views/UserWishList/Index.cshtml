@@ -28,7 +28,11 @@
         <tr>
             <td>@item.Name</td>
             <td><a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-info">Details</a></td>
-            <td><a asp-action="DeleteWishList" asp-route-id="@item.Id" class="btn btn-sm btn-danger">Delete</a></td>
+            <td>
+                <form asp-action="DeleteWishList" asp-route-id="@item.Id" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                </form>
+            </td>
         </tr>
     }
     </tbody>

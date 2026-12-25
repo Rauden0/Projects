@@ -9,11 +9,28 @@ namespace BookHub.Controller;
 [Route("/reviews")]
 public class ReviewController : ControllerBase
 {
+    private const string LoginRequired = "A valid X-JWT header is required.";
     private readonly IReviewService _reviewService;
+    private readonly ICurrentUserService _currentUser;
 
-    public ReviewController(IReviewService reviewService)
+    public ReviewController(IReviewService reviewService, ICurrentUserService currentUser)
     {
         _reviewService = reviewService;
+        _currentUser = currentUser;
+    }
+
+    /// <summary>Everybody can read reviews, but only the author or an admin can change them.</summary>
+    private async Task<IActionResult?> CheckReviewAccessAsync(int reviewId)
+    {
+        if (await _currentUser.GetAsync() is not { } caller)
+            return Unauthorized(LoginRequired);
+        if (caller.IsAdmin)
+            return null;
+
+        var review = await _reviewService.GetReview(reviewId);
+        return review.Match<IActionResult?>(
+            r => caller.CanAccess(r.UserId) ? null : StatusCode(StatusCodes.Status403Forbidden),
+            ex => NotFound(ex.Message));
     }
 
     [HttpGet]
@@ -41,6 +58,11 @@ public class ReviewController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> AddReview([FromBody] CreateReviewDto dto)
     {
+        if (await _currentUser.GetAsync() is not { } caller)
+            return Unauthorized(LoginRequired);
+        if (!caller.CanAccess(dto.UserId))
+            return StatusCode(StatusCodes.Status403Forbidden);
+
         var review = await _reviewService.AddReview(dto);
         return review.Match<IActionResult>(
             Ok,
@@ -50,6 +72,9 @@ public class ReviewController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateReview(int id, [FromBody] UpdateReviewDto dto)
     {
+        if (await CheckReviewAccessAsync(id) is { } denied)
+            return denied;
+
         var review = await _reviewService.UpdateReview(id, dto);
         return review.Match<IActionResult>(
             Ok,
@@ -57,8 +82,13 @@ public class ReviewController : ControllerBase
         );
     }
     [HttpDelete("{id:int}")]
-    public async Task DeleteReview(int id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteReview(int id)
     {
+        if (await CheckReviewAccessAsync(id) is { } denied)
+            return denied;
+
         await _reviewService.DeleteReview(id);
+        return NoContent();
     }
 }

@@ -95,7 +95,7 @@ public class OrderControllerTests
 
     #region AddOrder (POST)
     [Test]
-    public async Task AddOrder_ReturnsOk_WithResultInside()
+    public async Task AddOrder_ReturnsOk_WithOrder()
     {
         var req = new CreateOrderDto { UserId = 7 };
         var dto = new OrderDto { Id = 99, TotalPrice = 250 };
@@ -108,10 +108,7 @@ public class OrderControllerTests
         var ok = result as OkObjectResult;
         Assert.That(ok, Is.Not.Null);
         
-        Assert.That(ok!.Value, Is.TypeOf<Result<OrderDto>>());
-        var inner = (Result<OrderDto>)ok.Value!;
-        Assert.That(inner.IsSuccess, Is.True);
-        Assert.That(inner.Match(x => x.Id, _ => -1), Is.EqualTo(99));
+        Assert.That(ok!.Value, Is.EqualTo(dto));
 
         _serviceMock.Verify(s => s.AddOrder(req), Times.Once);
     }
@@ -229,7 +226,8 @@ public class OrderControllerTests
     {
         var item = new OrderItemDto { OrderId = 1, BookId = 10, Quantity = 1 };
 
-        _serviceMock.Setup(s => s.RemoveOrderItemFromOrder(item)).Returns(Task.CompletedTask);
+        _serviceMock.Setup(s => s.RemoveOrderItemFromOrder(item))
+            .ReturnsAsync(new Result<OrderDto>(new OrderDto { Id = 1 }));
 
         var result = await _controller.RemoveOrderItemFromOrder(item);
 

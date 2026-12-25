@@ -13,7 +13,7 @@
     <div class="alert alert-success">@ok</div>
 }
 
-<form method="get" asp-controller="AdminCoupons" asp-action="Index" class="row g-2 align-items-center mb-3">
+<form method="get" asp-controller="AdminCoupon" asp-action="Index" class="row g-2 align-items-center mb-3">
     <div class="col-12 col-md-10">
         <input name="q" value="@q" class="form-control" placeholder="Search by code..." />
     </div>
@@ -52,7 +52,7 @@ else
                         @if (c.GiftCardId is not null)
                         {
                             <a asp-controller="AdminGiftCard"
-                               asp-action="Detail"
+                               asp-action="Details"
                                asp-route-id="@c.GiftCardId.Value">
                                 #@c.GiftCardId.Value
                             </a>
@@ -86,7 +86,7 @@ else
                     </td>
 
                     <td class="text-end">
-                        <form asp-controller="AdminCoupons" asp-action="Delete" method="post"
+                        <form asp-controller="AdminCoupon" asp-action="Delete" method="post"
                               onsubmit="return confirm('Delete coupon?');" class="d-inline">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="code" value="@c.Code" />
@@ -101,5 +101,5 @@ else
 }
 
 <div class="mt-3">
-    <a class="btn btn-outline-secondary" asp-controller="Admin" asp-action="Index">Back to dashboard</a>
+    <a class="btn btn-outline-secondary" asp-controller="AdminHome" asp-action="Index">Back to dashboard</a>
 </div>

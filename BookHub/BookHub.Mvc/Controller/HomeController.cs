@@ -10,6 +10,7 @@ using BookHub.Mvc.Models.User.Home;
 using BusinessLayer.Dto.Cart;
 using BusinessLayer.Dto.User;
 using BusinessLayer.Dto.Wishlist;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -25,6 +26,7 @@ public class HomeController : Microsoft.AspNetCore.Mvc.Controller
     private readonly ICartService _cartService;
     private readonly IUserService _userService;
     private readonly IWishListService _wishListService;
+    private readonly ICurrentUserService _currentUser;
 
     public HomeController(
         IBookService bookService,
@@ -34,7 +36,8 @@ public class HomeController : Microsoft.AspNetCore.Mvc.Controller
         IPublisherService publisherService,
         IUserService userService,
         ICartService cartService,
-        IWishListService wishListService)
+        IWishListService wishListService,
+        ICurrentUserService currentUser)
     {
         _bookService = bookService;
         _globalSearchService = globalSearchService;
@@ -44,6 +47,7 @@ public class HomeController : Microsoft.AspNetCore.Mvc.Controller
         _cartService = cartService;
         _userService = userService;
         _wishListService = wishListService;
+        _currentUser = currentUser;
     }
 
     public async Task<IActionResult> Index(string? q)
@@ -123,65 +127,29 @@ public class HomeController : Microsoft.AspNetCore.Mvc.Controller
         return Ok(response);
     }
 
+    [HttpPost]
+    [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddToCartFromHome(int id)
     {
-        var email = User.Identity?.Name ?? "unknown";
+        if ((await _currentUser.GetAsync())?.UserId is not { } userId)
+            return Forbid();
 
-        var userResult = await _userService.GetUserByEmailAsync(email!);
-        var userDto = userResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading user {email}: {err.Message}");
-            return new UserDto();
-        });
-
-        var cartResult = await _cartService.GetCartByUserId(userDto.Id);
-        var cartDto = cartResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading cart: {err.Message}");
-            return new CartDto();
-        });
-
-        var cartItemDto = new CartItemDto
-        {
-            BookId = id,
-            CartId = cartDto.Id,
-            Quantity = 1
-        };
-        var result = await _cartService.AddCartItemToCart(cartItemDto);
-        if (result.IsFaulted)
-            ModelState.AddModelError(string.Empty, $"Error adding book {id} to cart.");
-
-
-        var allResult = await _bookService.GetBooks(options: null, includeImages: true);
-        var books = allResult.Match(
-            Succ: b => b ?? new List<BookDto>(),
-            Fail: ex =>
-            {
-                ViewData["Error"] = ex.Message;
-                return new List<BookDto>();
-            }
-        );
-
-        var vm = await BuildHomeListVmAsync(books);
+        // A new user has no cart yet.
+        var cart = (await _cartService.GetOrCreateCartByUserId(userId)).IfFail(ex => throw ex);
+        await _cartService.AddCartItemToCart(new CartItemDto { BookId = id, CartId = cart.Id, Quantity = 1 });
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpPost]
+    [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddToWishListFromHome(int bookId, int wishListId)
     {
-        var result = await _wishListService.AddBookToWishList(wishListId, bookId);
-        if (result.IsFaulted)
-            ModelState.AddModelError(string.Empty, $"Error adding book {bookId} to wish list {wishListId}.");
+        if (!await _wishListService.IsOwnedByAsync(wishListId, await _currentUser.GetAsync()))
+            return NotFound();
 
-        var allResult = await _bookService.GetBooks(options: null, includeImages: true);
-        var books = allResult.Match(
-            Succ: b => b ?? new List<BookDto>(),
-            Fail: ex =>
-            {
-                ViewData["Error"] = ex.Message;
-                return new List<BookDto>();
-            }
-        );
-        var vm = await BuildHomeListVmAsync(books);
+        await _wishListService.AddBookToWishList(wishListId, bookId);
         return RedirectToAction(nameof(Index));
     }
 

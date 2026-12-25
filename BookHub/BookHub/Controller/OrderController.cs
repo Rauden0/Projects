@@ -43,9 +43,17 @@ public class OrderController : ControllerBase
             return false;
 
         order.Paid = false;
+        order.CouponId = null;
         order.OrderState = OrderStateEnum.Preparing;
         return true;
     }
+
+    private IActionResult ToItemError(Exception exception) => exception switch
+    {
+        ArgumentException => BadRequest(exception.Message),
+        InsufficientStockException or InvalidOperationException => Conflict(exception.Message),
+        _ => NotFound(exception.Message)
+    };
 
     [HttpGet]
     [Route("{id:int}")]
@@ -93,7 +101,10 @@ public class OrderController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden);
 
         var order = await _orderService.AddOrder(createOrderDto);
-        return Ok(order);
+        return order.Match<IActionResult>(
+            Ok,
+            ex => BadRequest(ex.Message)
+        );
     }
 
     [HttpPut]
@@ -137,10 +148,7 @@ public class OrderController : ControllerBase
             return denied;
 
         var order = await _orderService.AddOrderItemToOrder(orderItemDto);
-        return order.Match<IActionResult>(
-            Ok,
-            ex => NotFound(ex.Message)
-        );
+        return order.Match<IActionResult>(Ok, ToItemError);
     }
 
     [HttpDelete]
@@ -151,8 +159,8 @@ public class OrderController : ControllerBase
         if (await CheckOrderAccessAsync(orderItemDto.OrderId) is { } denied)
             return denied;
 
-        await _orderService.RemoveOrderItemFromOrder(orderItemDto);
-        return NoContent();
+        var order = await _orderService.RemoveOrderItemFromOrder(orderItemDto);
+        return order.Match<IActionResult>(_ => NoContent(), ToItemError);
     }
 
     [HttpPost]
@@ -189,7 +197,7 @@ public class OrderController : ControllerBase
         var order = await _checkoutFacade.GenerateOrderFromCartAsync(userId, createOrderDto);
         return order.Match<IActionResult>(
             Ok,
-            ex => ex is InsufficientStockException ? Conflict(ex.Message) : NotFound(ex.Message)
+            ex => ex is InsufficientStockException or CouponNotUsableException ? Conflict(ex.Message) : NotFound(ex.Message)
         );
     }
 }

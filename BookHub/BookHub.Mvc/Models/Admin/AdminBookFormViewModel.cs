@@ -27,6 +27,7 @@ public class AdminBookFormViewModel
     [Display(Name = "Publisher")]
     public int PublisherId { get; set; }
     
+    [Range(0, int.MaxValue)]
     public int StockQuantity { get; set; }
     public IFormFile? Image { get; set; }
     

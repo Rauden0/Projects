@@ -2,6 +2,8 @@ using BookHub.Controller;
 using BusinessLayer;
 using BusinessLayer.Dto.Cart;
 using BusinessLayer.Dto.Order;
+using BusinessLayer.Dto.Review;
+using BusinessLayer.Dto.Wishlist;
 using BusinessLayer.Facade;
 using BusinessLayer.Service;
 using DataAccessLayer.Enums;
@@ -15,13 +17,17 @@ namespace Tests.UnitTests.Controllers;
 [TestFixture]
 public class ApiOwnershipTests
 {
-    private const int Owner = 1, Stranger = 2, CartId = 10, OrderId = 20;
+    private const int Owner = 1, Stranger = 2, CartId = 10, OrderId = 20, WishListId = 30, ReviewId = 40;
     private Mock<ICartService> _carts = null!;
     private Mock<IOrderService> _orders = null!;
     private Mock<ICheckoutFacade> _checkout = null!;
     private Mock<ICurrentUserService> _caller = null!;
     private CartController _cartController = null!;
     private OrderController _orderController = null!;
+    private Mock<IWishListService> _wishLists = null!;
+    private Mock<IReviewService> _reviews = null!;
+    private WishListController _wishListController = null!;
+    private ReviewController _reviewController = null!;
 
     [SetUp]
     public void SetUp()
@@ -34,6 +40,12 @@ public class ApiOwnershipTests
         _orders.Setup(s => s.GetOrder(OrderId)).ReturnsAsync(new OrderDto { Id = OrderId, UserId = Owner });
         _cartController = new CartController(_carts.Object, _caller.Object);
         _orderController = new OrderController(_orders.Object, _checkout.Object, _caller.Object);
+        _wishLists = new Mock<IWishListService>();
+        _reviews = new Mock<IReviewService>();
+        _wishLists.Setup(s => s.GetWishList(WishListId)).ReturnsAsync(new WishListDto { Id = WishListId, UserId = Owner });
+        _reviews.Setup(s => s.GetReview(ReviewId)).ReturnsAsync(new ReviewDto { Id = ReviewId, UserId = Owner });
+        _wishListController = new WishListController(_wishLists.Object, _caller.Object);
+        _reviewController = new ReviewController(_reviews.Object, _caller.Object);
     }
 
     private void LoginAs(int? userId, bool isAdmin = false) =>
@@ -56,6 +68,12 @@ public class ApiOwnershipTests
         yield return () => _orderController.AddOrderItemToOrder(orderItem);
         yield return () => _orderController.RemoveOrderItemFromOrder(orderItem);
         yield return () => _orderController.GetOrderItemInOrderByOrderId(OrderId);
+        yield return () => _wishListController.GetWishList(WishListId);
+        yield return () => _wishListController.UpdateWishList(WishListId, new UpdateWishListDto { Name = "x" });
+        yield return () => _wishListController.DeleteWishList(WishListId);
+        yield return () => _wishListController.AddBookToWishList(new AddWishListItemDto { WishlistId = WishListId, BookId = 1 });
+        yield return () => _wishListController.RemoveBookFromWishList(new RemoveWishListItemDto { WishlistId = WishListId, BookId = 1 });
+        yield return () => _wishListController.GetGetWishlistItemsInWishListInWishList(WishListId);
     }
 
     private void VerifyNothingChanged()
@@ -67,6 +85,8 @@ public class ApiOwnershipTests
         _orders.Verify(s => s.DeleteOrder(It.IsAny<int>()), Times.Never);
         _orders.Verify(s => s.AddOrderItemToOrder(It.IsAny<OrderItemDto>()), Times.Never);
         _orders.Verify(s => s.RemoveOrderItemFromOrder(It.IsAny<OrderItemDto>()), Times.Never);
+        _wishLists.Verify(s => s.DeleteWishList(It.IsAny<int>()), Times.Never);
+        _wishLists.Verify(s => s.UpdateWishList(It.IsAny<int>(), It.IsAny<string>()), Times.Never);
     }
 
     [Test]
@@ -86,6 +106,24 @@ public class ApiOwnershipTests
         foreach (var call in OwnedEndpoints())
             Assert.That(Status(await call()), Is.EqualTo(404));
         VerifyNothingChanged();
+    }
+
+    [Test]
+    public async Task Reviews_AreReadableByAll_ButChangedOnlyByTheAuthor()
+    {
+        var update = new UpdateReviewDto { Comment = "x" };
+        Assert.That(Status(await _reviewController.GetReview(ReviewId)), Is.EqualTo(200));
+        Assert.That(Status(await _reviewController.UpdateReview(ReviewId, update)), Is.EqualTo(401));
+
+        LoginAs(Stranger);
+        Assert.That(Status(await _reviewController.UpdateReview(ReviewId, update)), Is.EqualTo(403));
+        Assert.That(Status(await _reviewController.DeleteReview(ReviewId)), Is.EqualTo(403));
+        Assert.That(Status(await _reviewController.AddReview(new CreateReviewDto { UserId = Owner, Comment = "x" })),
+            Is.EqualTo(403));
+        _reviews.Verify(s => s.DeleteReview(It.IsAny<int>()), Times.Never);
+
+        LoginAs(Owner);
+        Assert.That(Status(await _reviewController.DeleteReview(ReviewId)), Is.EqualTo(204));
     }
 
     [Test]

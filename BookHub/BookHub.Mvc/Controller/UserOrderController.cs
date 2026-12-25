@@ -1,7 +1,6 @@
 ﻿using BookHub.Mvc.Models.User;
 using BusinessLayer.Dto.Book;
 using BusinessLayer.Dto.Cart;
-using BusinessLayer.Dto.Coupon;
 using BusinessLayer.Dto.Order;
 using BusinessLayer.Facade;
 using BusinessLayer.Mapping.Enums;
@@ -20,17 +19,15 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
     private readonly IBookService _bookService;
     private readonly ICartService _cartService;
     private readonly ICheckoutFacade _checkoutFacade;
-    private readonly ICouponService _couponService;
 
     public UserOrderController(IOrderService orderService, ICurrentUserService currentUser, IBookService bookService,
-        ICartService cartService, ICheckoutFacade checkoutFacade, ICouponService couponService)
+        ICartService cartService, ICheckoutFacade checkoutFacade)
     {
         _orderService = orderService;
         _currentUser = currentUser;
         _bookService = bookService;
         _cartService = cartService;
         _checkoutFacade = checkoutFacade;
-        _couponService = couponService;
     }
 
     private async Task<int?> GetUserIdAsync() => (await _currentUser.GetAsync())?.UserId;
@@ -181,20 +178,12 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
             return View(model);
         }
 
-        var coupon = null as CouponDto;
-        if (model.CouponCode != null)
-        {
-            var couponResult = await _couponService.GetCouponByCodeAsync(model.CouponCode);
-            coupon = couponResult.Match(c => c, _ => null!);
-        }
-
         var createOrderDto = new CreateOrderDto
         {
             UserId = userId,
             PaymentMethod = (PaymentMethodEnum)model.PaymentMethod!,
             OrderState = OrderStateEnum.Preparing,
             Paid = false,
-            CouponId = coupon?.Id,
             FirstName = model.FirstName,
             LastName = model.LastName,
             Email = model.Email,

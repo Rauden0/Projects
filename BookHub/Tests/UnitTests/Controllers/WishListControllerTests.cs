@@ -19,7 +19,8 @@ public class WishListControllerTests
     public void Setup()
     {
         _wishListServiceMock = new Mock<IWishListService>();
-        _wishListController = new WishListController(_wishListServiceMock.Object);
+        _wishListController = new WishListController(_wishListServiceMock.Object,
+            Mock.Of<ICurrentUserService>(c => c.GetAsync() == Task.FromResult<CurrentUser?>(new CurrentUser(null, true))));
     }
 
     #region GetWishList

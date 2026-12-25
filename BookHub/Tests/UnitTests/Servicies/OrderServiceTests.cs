@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using BusinessLayer.Service;
+using BusinessLayer.Dto.Book;
 using BusinessLayer.Dto.Order;
+using LanguageExt.Common;
 using DataAccessLayer;
 using DataAccessLayer.Data;
 using DataAccessLayer.Models;
@@ -20,6 +22,7 @@ public class OrderServiceTests
     private BookRepository _bookRepo = null!;
     private OrderItemRepository _orderItemRepo = null!;
     private Mock<IUnitOfWork> _uow = null!;
+    private Mock<IBookService> _bookService = null!;
     private OrderService _service = null!;
 
     [SetUp]
@@ -37,6 +40,7 @@ public class OrderServiceTests
         _orderItemRepo = new OrderItemRepository(_ctx);
 
         // mock UoW, který deleguje na reálné repo/ctx
+        _bookService = new Mock<IBookService>();
         _uow = new Mock<IUnitOfWork>();
         _uow.Setup(u => u.Orders).Returns(_orderRepo);
         _uow.Setup(u => u.Books).Returns(_bookRepo);
@@ -57,7 +61,7 @@ public class OrderServiceTests
                     }
                 });
 
-        _service = new OrderService(_uow.Object);
+        _service = new OrderService(_uow.Object, _bookService.Object);
     }
 
     [TearDown]
@@ -241,6 +245,9 @@ public class OrderServiceTests
         var o = NewOrder(u.Id);
         _ctx.Orders.Add(o);
         await _ctx.SaveChangesAsync();
+
+        _bookService.Setup(s => s.TakeFromStockAsync(999, 1))
+            .ReturnsAsync(new Result<BookDto>(new Exception("Book 999 not found")));
 
         var res = await _service.AddOrderItemToOrder(new OrderItemDto { OrderId = o.Id, BookId = 999, Quantity = 1 });
         Assert.That(res.IsFaulted, Is.True);

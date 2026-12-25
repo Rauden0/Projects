@@ -19,7 +19,8 @@ public class ReviewControllerTests
     public void Setup()
     {
         _serviceMock = new Mock<IReviewService>();
-        _controller = new ReviewController(_serviceMock.Object);
+        _controller = new ReviewController(_serviceMock.Object,
+            Mock.Of<ICurrentUserService>(c => c.GetAsync() == Task.FromResult<CurrentUser?>(new CurrentUser(null, true))));
     }
 
     #region GetReviews

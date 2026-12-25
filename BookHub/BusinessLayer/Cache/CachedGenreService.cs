@@ -35,7 +35,7 @@ public class CachedGenreService : IGenreService
 
     public async Task<Result<List<GenreDto>>> GetGenres(ODataQueryOptions<GenreDto>? options)
     {
-        if (options == null || (options.Filter == null && options.OrderBy == null))
+        if (options == null)
         {
             return await _cache.GetOrCreateAsync(AllGenresKey, entry =>
             {

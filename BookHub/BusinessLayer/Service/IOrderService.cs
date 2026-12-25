@@ -16,6 +16,6 @@ public interface IOrderService
     Task DeleteOrder(int id);
     Task<Result<OrderDto>> AddOrderItemToOrder(OrderItemDto orderItemDto);
     Task<Result<OrderDto>> AddOrderItemToOrderUnsaved(OrderItemDto orderItemDto);
-    Task RemoveOrderItemFromOrder(OrderItemDto orderItemDto);
+    Task<Result<OrderDto>> RemoveOrderItemFromOrder(OrderItemDto orderItemDto);
     Task<Result<List<OrderItemDto>>> GetOrderItemsByOrderIdAsync(int orderId);
 }

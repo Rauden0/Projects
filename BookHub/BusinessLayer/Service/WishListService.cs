@@ -18,6 +18,12 @@ public class WishListService : IWishListService
         _uow = uow;
     }
 
+    public async Task<bool> IsOwnedByAsync(int id, CurrentUser? caller)
+    {
+        var wishlist = await _uow.WishLists.GetByIdAsync(id);
+        return wishlist is not null && caller is not null && caller.CanAccess(wishlist.UserId);
+    }
+
     public async Task<Result<WishListDto>> GetWishList(int id)
     {
         var wishlist = await _uow.WishLists.GetByIdAsync(id);

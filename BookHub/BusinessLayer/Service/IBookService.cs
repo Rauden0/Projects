@@ -13,6 +13,7 @@ public interface IBookService
     public Task<Result<BookDto>> UpdateBook(int id, RequestBookDto createBookDto);
     /// <summary>Atomically takes copies from stock. Fails with InsufficientStockException when there are too few.</summary>
     public Task<Result<BookDto>> TakeFromStockAsync(int id, int quantity);
+    public Task ReturnToStockAsync(int id, int quantity);
     public Task DeleteBook(int id);
     public Task<Result<List<BookSearchItemDto>>> SearchBooks(string searchTerm, int? bookLimit = null);
     

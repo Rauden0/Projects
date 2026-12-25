@@ -8,6 +8,7 @@ namespace BusinessLayer.Service;
 
 public class ImageService : IImageService
 {
+    private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
     private readonly string _imageDirectory;
 
     public ImageService(string imageDirectory)
@@ -16,18 +17,21 @@ public class ImageService : IImageService
         if (!Directory.Exists(_imageDirectory)) Directory.CreateDirectory(_imageDirectory);
     }
 
-    public async Task<string> SaveBookImageAsync(IFormFile image, string bookName)
+    public static bool IsAllowed(IFormFile image) =>
+        AllowedExtensions.Contains(Path.GetExtension(image.FileName).ToLowerInvariant());
+
+    public async Task<string> SaveBookImageAsync(IFormFile image)
     {
         if (image == null || image.Length == 0)
             throw new ArgumentException("Invalid image file");
 
-        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
         var extension = Path.GetExtension(image.FileName).ToLowerInvariant();
         
-        if (!allowedExtensions.Contains(extension))
+        if (!IsAllowed(image))
             throw new ArgumentException("Invalid file type");
 
-        var fileName = $"book_{bookName}_{Guid.NewGuid()}{extension}";
+        // Without the name of the book, which can contain characters that are not allowed in a path.
+        var fileName = $"book_{Guid.NewGuid()}{extension}";
         var filePath = Path.Combine(_imageDirectory, fileName);
 
         using (var stream = new FileStream(filePath, FileMode.Create))

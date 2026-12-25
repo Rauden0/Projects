@@ -60,9 +60,11 @@
             <div class="mt-4">
                 @if (isAuthenticated) {
                     <div class="d-flex gap-2">
-                    <a class="btn btn-primary flex-fill" asp-controller="UserBook" asp-action="AddToCartFromDetail" asp-route-id="@book.Id">
-                        <i class="bi bi-cart-plus"></i> Add to cart
-                    </a>
+                    <form asp-controller="UserBook" asp-action="AddToCartFromDetail" asp-route-id="@book.Id" method="post" class="flex-fill">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-cart-plus"></i> Add to cart
+                        </button>
+                    </form>
                     <div class="dropdown flex-fill">
                         <a class="btn btn-primary dropdown-toggle w-100"
                            type="button"

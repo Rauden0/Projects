@@ -73,6 +73,8 @@ public sealed class ShopFixture : IDisposable
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICheckoutFacade, CheckoutFacade>();
+        services.AddScoped<IWishListService, WishListService>();
+        services.AddScoped<IReviewService, ReviewService>();
         _provider = services.BuildServiceProvider(validateScopes: true);
 
         Run<BookHubDbContext>(db => db.Database.EnsureCreated());
@@ -120,6 +122,23 @@ public sealed class ShopFixture : IDisposable
         await db.SaveChangesAsync();
         return cart.Id;
     });
+
+    public Task<string> AddCouponAsync(decimal reduction, int validForDays = 1) =>
+        RunAsync<BookHubDbContext, string>(async db =>
+        {
+            var coupon = new Coupon
+            {
+                Code = Guid.NewGuid().ToString(),
+                GiftCard = new GiftCard
+                {
+                    ReductionAmount = reduction,
+                    ValidFrom = DateTime.UtcNow.AddDays(-2), ValidTo = DateTime.UtcNow.AddDays(validForDays)
+                }
+            };
+            db.Coupons.Add(coupon);
+            await db.SaveChangesAsync();
+            return coupon.Code;
+        });
 
     public Task<int> GetStockAsync(int bookId) =>
         RunAsync<BookHubDbContext, int>(db => db.Books.Where(b => b.Id == bookId).Select(b => b.StockQuantity).SingleAsync());

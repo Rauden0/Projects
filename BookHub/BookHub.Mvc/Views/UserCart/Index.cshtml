@@ -35,9 +35,13 @@
             </td>
             <td>@book?.Name</td>
             <td>
-                <a asp-action="DecreaseItemQuantity" asp-route-id="@item.BookId" class="btn btn-sm btn-info">-</a>
+                <form asp-action="DecreaseItemQuantity" asp-route-id="@item.BookId" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-info">-</button>
+                </form>
                 <span class="mx-2">@item.Quantity</span>
-                <a asp-action="IncreaseItemQuantity" asp-route-id="@item.BookId" class="btn btn-sm btn-info">+</a>
+                <form asp-action="IncreaseItemQuantity" asp-route-id="@item.BookId" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-info">+</button>
+                </form>
             </td>
             <td>@itemTotal.ToString("N2") Kč</td>
         </tr>

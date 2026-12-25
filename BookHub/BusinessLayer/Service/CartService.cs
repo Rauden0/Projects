@@ -78,6 +78,9 @@ public class CartService : ICartService
 
     public async Task<Result<CartDto>> AddCartItemToCart(CartItemDto cartItemDto)
     {
+        if (cartItemDto.Quantity < 1)
+            return new Result<CartDto>(new ArgumentException("Quantity must be at least 1"));
+
         var cart = await _uow.Carts.GetByIdAsync(cartItemDto.CartId);
         if (cart is null)
             return new Result<CartDto>(new Exception($"Cart {cartItemDto.CartId} not found"));
@@ -109,13 +112,14 @@ public class CartService : ICartService
 
     public async Task RemoveCartItemFromCart(CartItemDto cartItemDto)
     {
+        var quantity = Math.Max(cartItemDto.Quantity, 1);
         await _uow.ExecuteInTransactionAsync(async () =>
         {
             var cartItem = await _uow.CartItems.GetCartItemByCartIdAndBookIdAsync(cartItemDto.CartId, cartItemDto.BookId);
             if (cartItem is not null)
-                if (cartItem.Quantity > 1)
+                if (cartItem.Quantity > quantity)
                 {
-                    cartItem.Quantity -= 1;
+                    cartItem.Quantity -= quantity;
                     _uow.CartItems.Update(cartItem);
                 }
                 else
@@ -153,11 +157,7 @@ public class CartService : ICartService
 
         if (coupon is null) return new Result<CartDto>(new Exception("Code not found"));
 
-        if (coupon.IsUsed) return new Result<CartDto>(new Exception("Code was already used"));
-    
-        var now = DateTime.UtcNow;
-        if (now < coupon.GiftCard.ValidFrom || now > coupon.GiftCard.ValidTo)
-            return new Result<CartDto>(new Exception("Code is not valid at this time"));
+        if (coupon.GetProblem() is { } problem) return new Result<CartDto>(new Exception(problem));
 
         cart.AppliedCouponId = coupon.Id;
         _uow.Carts.Update(cart);

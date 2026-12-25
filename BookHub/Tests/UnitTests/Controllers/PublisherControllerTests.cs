@@ -110,12 +110,7 @@ public class PublishersControllerTests
         var ok = result as OkObjectResult;
         Assert.That(ok, Is.Not.Null);
 
-        // Controller vrací Ok(publisher) kde publisher je Result<PublisherDto>
-        Assert.That(ok!.Value, Is.TypeOf<Result<PublisherDto>>());
-        var inner = (Result<PublisherDto>)ok.Value!;
-
-        Assert.That(inner.IsSuccess, Is.True);
-        Assert.That(inner.Match(d => d.Name, _ => ""), Is.EqualTo("NewPub"));
+        Assert.That(ok!.Value, Is.EqualTo(dto));
 
         _serviceMock.Verify(s => s.CreateAsync(req), Times.Once);
     }

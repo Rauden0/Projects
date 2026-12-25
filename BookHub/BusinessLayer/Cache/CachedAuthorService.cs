@@ -36,7 +36,7 @@ public class CachedAuthorService : IAuthorService
     public async Task<Result<List<AuthorDto>>> GetAuthorsAsync(ODataQueryOptions<AuthorDto>? options)
     {
         // Cache the full list (navbar/dropdowns) only if no filters are applied
-        if (options == null || options.Filter == null)
+        if (options == null)
         {
             return await _cache.GetOrCreateAsync(AllAuthorsKey, entry =>
             {

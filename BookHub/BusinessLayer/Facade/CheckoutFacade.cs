@@ -38,7 +38,21 @@ public class CheckoutFacade : ICheckoutFacade
                 if (cartItems.Count == 0)
                     throw new Exception("Cart is empty");
 
-                // Stock first: when a book is missing, nothing else has been written yet.
+                // The coupon could have expired or been used by another cart since it was applied.
+                var coupon = cart.AppliedCouponId is not null
+                    ? await _uow.Coupons.GetByIdAsync(cart.AppliedCouponId.Value)
+                    : null;
+                if (cart.AppliedCouponId is not null)
+                {
+                    var problem = coupon is null ? "Code no longer exists" : coupon.GetProblem();
+                    if (problem is null && !await _uow.Coupons.TryMarkUsedAsync(coupon!.Id))
+                        problem = "Code was already used";
+                    if (problem is not null)
+                        throw new CouponNotUsableException(cart.Id, problem);
+                }
+                createOrderDto.CouponId = coupon?.Id;
+
+                // Stock before the order: when a book is missing, there is nothing to undo yet.
                 var totalPrice = 0f;
                 foreach (var item in cartItems)
                 {
@@ -59,9 +73,6 @@ public class CheckoutFacade : ICheckoutFacade
                         {CartId = item.CartId, BookId = item.BookId, Quantity = item.Quantity});
                 }
 
-                var coupon = cart.AppliedCouponId is not null
-                    ? await _uow.Coupons.GetByIdAsync(cart.AppliedCouponId.Value)
-                    : null;
                 orderResult = await _orderService.UpdateOrderTotalPriceUnsaved(
                     newOrder.Id, 
                     Math.Max(totalPrice - (float)(coupon?.GiftCard.ReductionAmount ?? 0m), 0f)
@@ -75,6 +86,12 @@ public class CheckoutFacade : ICheckoutFacade
                 await _uow.SaveChangesAsync();
             });
             return orderResult;
+        }
+        catch (CouponNotUsableException exception)
+        {
+            // Otherwise the cart could never be ordered.
+            await _cartService.RemoveCoupon(exception.CartId);
+            return new Result<OrderDto>(exception);
         }
         catch (Exception exception)
         {

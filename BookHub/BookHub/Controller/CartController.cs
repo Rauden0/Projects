@@ -72,7 +72,10 @@ public class CartController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden);
 
         var cart = await _cartService.AddCart(createCartDto);
-        return Ok(cart);
+        return cart.Match<IActionResult>(
+            Ok,
+            ex => BadRequest(ex.Message)
+        );
     }
     
     [HttpDelete]
@@ -99,7 +102,7 @@ public class CartController : ControllerBase
         var cart = await _cartService.AddCartItemToCart(cartItemDto);
         return cart.Match<IActionResult>(
             Ok,
-            ex => NotFound(ex.Message)
+            ex => ex is ArgumentException ? BadRequest(ex.Message) : NotFound(ex.Message)
         );
     }
     

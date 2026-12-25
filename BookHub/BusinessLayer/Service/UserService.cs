@@ -1,4 +1,5 @@
 using BusinessLayer.Dto.User;
+using Microsoft.AspNetCore.Identity;
 using BusinessLayer.Extension;
 using BusinessLayer.Mapping;
 using DataAccessLayer;
@@ -12,6 +13,7 @@ namespace BusinessLayer.Service;
 
 public class UserService : IUserService
 {
+    private static readonly PasswordHasher<User> PasswordHasher = new();
     private readonly IUnitOfWork _uow;
     public UserService(IUnitOfWork uow) { _uow = uow; }
 
@@ -38,7 +40,7 @@ public class UserService : IUserService
         {
             DisplayName = req.DisplayName,
             Email = req.Email,
-            PasswordHash = req.Password,
+            PasswordHash = PasswordHasher.HashPassword(null!, req.Password),
             Role = req.Role ?? RoleType.User
         };
         _uow.Users.Add(user);
@@ -55,8 +57,8 @@ public class UserService : IUserService
         }
         user.DisplayName = req.DisplayName;
         user.Email = req.Email;
-        user.Role = RoleType.User;
-        user.PasswordHash = req.Password;
+        user.Role = req.Role ?? user.Role;
+        user.PasswordHash = PasswordHasher.HashPassword(user, req.Password);
         _uow.Users.Update(user);
         await _uow.SaveChangesAsync();
         return UserMapper.ToDto(user);

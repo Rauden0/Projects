@@ -2,6 +2,7 @@ using BusinessLayer;
 using BusinessLayer.Dto.Order;
 using BusinessLayer.Facade;
 using BusinessLayer.Service;
+using DataAccessLayer.Data;
 using LanguageExt.Common;
 
 namespace Tests.IntegrationTests;
@@ -118,6 +119,44 @@ public class CheckoutTests
         Assert.That(await _shop.CountCartItemsAsync(victimCart), Is.EqualTo(1));
         Assert.That(await _shop.GetOrdersAsync(victim), Is.Empty);
         Assert.That(await _shop.GetStockAsync(book), Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task Coupon_AppliedToTwoCarts_DiscountsOnlyTheFirstOrder()
+    {
+        var code = await _shop.AddCouponAsync(reduction: 30);
+        var book = await _shop.AddBookAsync(stock: 5, price: 100f);
+        var users = new[] { await _shop.AddUserAsync(), await _shop.AddUserAsync() };
+        foreach (var user in users)
+        {
+            var cart = await _shop.AddCartAsync(user, book, quantity: 1);
+            var applied = await _shop.RunAsync<ICartService, bool>(async s => (await s.ApplyCoupon(cart, code)).IsSuccess);
+            Assert.That(applied, Is.True);
+        }
+
+        Assert.That((await CheckoutAsync(users[0])).Match(o => o.TotalPrice, ex => throw ex), Is.EqualTo(70f));
+        Assert.That(ErrorOf(await CheckoutAsync(users[1])), Is.TypeOf<CouponNotUsableException>());
+        Assert.That(await _shop.GetOrdersAsync(users[1]), Is.Empty);
+        Assert.That(await _shop.GetStockAsync(book), Is.EqualTo(4));
+
+        // The coupon was taken off the cart, so the customer can order for the full price.
+        Assert.That((await CheckoutAsync(users[1])).Match(o => o.TotalPrice, ex => throw ex), Is.EqualTo(100f));
+    }
+
+    [Test]
+    public async Task Coupon_ThatExpiredInTheCart_IsRejected()
+    {
+        var code = await _shop.AddCouponAsync(reduction: 30, validForDays: 1);
+        var user = await _shop.AddUserAsync();
+        var cart = await _shop.AddCartAsync(user, await _shop.AddBookAsync(stock: 1), quantity: 1);
+        await _shop.RunAsync<ICartService, bool>(async s => (await s.ApplyCoupon(cart, code)).IsSuccess);
+        _shop.Run<BookHubDbContext>(db =>
+        {
+            db.GiftCards.Single(g => g.Coupons.Any(c => c.Code == code)).ValidTo = DateTime.UtcNow.AddDays(-1);
+            db.SaveChanges();
+        });
+
+        Assert.That(ErrorOf(await CheckoutAsync(user)), Is.TypeOf<CouponNotUsableException>());
     }
 
     [TestCase(0)]

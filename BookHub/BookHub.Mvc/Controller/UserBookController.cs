@@ -26,6 +26,7 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
     private readonly IUserService _userService;
     private readonly IReviewService _reviewService;
     private readonly IWishListService _wishListService;
+    private readonly ICurrentUserService _currentUser;
 
     public UserBookController(
         IBookService bookService,
@@ -35,7 +36,8 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
         ICartService cartService,
         IUserService userService, 
         IReviewService reviewService,
-        IWishListService wishListService)
+        IWishListService wishListService,
+        ICurrentUserService currentUser)
     {
         _bookService = bookService;
         _authorService = authorService;
@@ -45,63 +47,33 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
         _userService = userService;
         _reviewService = reviewService;
         _wishListService = wishListService;
+        _currentUser = currentUser;
     }
 
 
+    [HttpPost]
     [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddToCartFromDetail(int id)
     {
-        var email = User.Identity?.Name ?? "unknown";
-        
-        var userResult = await _userService.GetUserByEmailAsync(email!);
-        var userDto = userResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading user {email}: {err.Message}");
-            return new UserDto();
-        });
-        
-        if (userResult.IsFaulted)
+        if ((await _currentUser.GetAsync())?.UserId is not { } userId)
             return Forbid();
 
-        var cartDto = (await _cartService.GetOrCreateCartByUserId(userDto.Id)).IfFail(ex => throw ex);
-        
-        var cartItemDto = new CartItemDto
-        {
-            BookId = id,
-            CartId = cartDto.Id,
-            Quantity = 1
-        };
-        var result = await _cartService.AddCartItemToCart(cartItemDto);
-        if (result.IsFaulted) 
-            ModelState.AddModelError(string.Empty, $"Error adding book {id} to cart.");
-        
-        var bookResult = await _bookService.GetBook(id);
-        var book = bookResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading book: {err.Message}");
-            return new BookDto();
-        });
-        
-        var vm = await BuildDetailVmAsync(book);
-        return RedirectToAction(nameof(Detail), new { id = id});
+        var cart = (await _cartService.GetOrCreateCartByUserId(userId)).IfFail(ex => throw ex);
+        await _cartService.AddCartItemToCart(new CartItemDto { BookId = id, CartId = cart.Id, Quantity = 1 });
+        return RedirectToAction(nameof(Detail), new { id });
     }
     
     [HttpPost]
+    [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddToWishListFromDetail(int bookId, int wishListId)
     {
-        var result = await _wishListService.AddBookToWishList(wishListId, bookId);
-        if (result.IsFaulted) 
-            ModelState.AddModelError(string.Empty, $"Error adding book {bookId} to wish list {wishListId}.");
-        
-        var bookResult = await _bookService.GetBook(bookId);
-        var book = bookResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading book: {err.Message}");
-            return new BookDto();
-        });
-        
-        var vm = await BuildDetailVmAsync(book);
-        return RedirectToAction(nameof(Detail), new { id = bookId});
+        if (!await _wishListService.IsOwnedByAsync(wishListId, await _currentUser.GetAsync()))
+            return NotFound();
+
+        await _wishListService.AddBookToWishList(wishListId, bookId);
+        return RedirectToAction(nameof(Detail), new { id = bookId });
     }
 
     private async Task<BookDetailViewModel> BuildDetailVmAsync(BookDto book)
@@ -166,6 +138,7 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
 
     [HttpPost]
     [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddReview([Bind(Prefix = "NewReview")] AddReviewViewModel model)
     {
         if (!ModelState.IsValid)
@@ -173,14 +146,13 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
             return RedirectToAction("Detail", new { id = model.BookId });
         }
 
-        var email = User.Identity!.Name!;
-        var userResult = await _userService.GetUserByEmailAsync(email);
-        var user = userResult.Match(u => u, _ => null!);
+        if ((await _currentUser.GetAsync())?.UserId is not { } userId)
+            return Forbid();
 
         var createReviewDto = new CreateReviewDto
         {
             BookId = model.BookId,
-            UserId = user.Id,
+            UserId = userId,
             Rating = model.Rating,
             Comment = model.Comment
         };
@@ -192,8 +164,14 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
     
     [HttpPost]
     [Authorize]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateReview(int id, int bookId, Rating rating, string comment)
     {
+        var caller = await _currentUser.GetAsync();
+        var ownerId = (await _reviewService.GetReview(id)).Match<int?>(r => r.UserId, _ => null);
+        if (caller is null || ownerId is not { } owner || !caller.CanAccess(owner))
+            return NotFound();
+
         var updateDto = new UpdateReviewDto 
         { 
             Rating = rating,

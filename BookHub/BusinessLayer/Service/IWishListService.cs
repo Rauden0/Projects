@@ -7,6 +7,9 @@ namespace BusinessLayer.Service;
 
 public interface IWishListService
 {
+    /// <summary>False also for a list that does not exist, so list numbers cannot be probed.</summary>
+    Task<bool> IsOwnedByAsync(int id, CurrentUser? caller);
+
     Task<Result<WishListDto>> GetWishList(int id);
     Task<Result<List<WishListDto>>> GetWishListsByUserId(int userId);
     Task<Result<List<WishListDto>>> GetWishLists(ODataQueryOptions<WishListDto>? options);

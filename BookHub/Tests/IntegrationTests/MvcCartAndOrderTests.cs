@@ -37,8 +37,7 @@ public class MvcCartAndOrderTests
         Mock.Of<ICurrentUserService>(s => s.GetAsync() == Task.FromResult<CurrentUser?>(new CurrentUser(userId, isAdmin)));
 
     private UserOrderController OrderController(ICurrentUserService caller) =>
-        new(Get<IOrderService>(), caller, Get<IBookService>(), Get<ICartService>(), Get<ICheckoutFacade>(),
-            Mock.Of<ICouponService>());
+        new(Get<IOrderService>(), caller, Get<IBookService>(), Get<ICartService>(), Get<ICheckoutFacade>());
 
     private async Task<int> AddOrderAsync(int userId)
     {

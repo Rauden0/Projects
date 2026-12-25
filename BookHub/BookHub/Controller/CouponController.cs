@@ -41,12 +41,13 @@ public class CouponController : ControllerBase
 
     [HttpGet]
     [Route("{code}")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<BusinessLayer.Dto.Coupon.CouponDto>))]
-    public async Task<IActionResult> GetCouponByCode([FromQuery] string code)
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BusinessLayer.Dto.Coupon.CouponDto))]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCouponByCode([FromRoute] string code)
     {
-        var coupons = await _couponService.GetCouponByCodeAsync(code);
-        return coupons.Match<IActionResult>(
-            Ok,
+        var coupon = await _couponService.GetCouponByCodeAsync(code);
+        return coupon.Match<IActionResult>(
+            c => c is null ? NotFound($"Coupon {code} not found") : Ok(c),
             ex => NotFound(ex.Message)
         );
     }

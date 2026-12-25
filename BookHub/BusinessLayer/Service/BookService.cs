@@ -55,6 +55,9 @@ public class BookService : IBookService
 
     public async Task<Result<BookDto>> AddBook(RequestBookDto requestBookDto)
     {
+        if (requestBookDto.Image != null && !ImageService.IsAllowed(requestBookDto.Image))
+            return new Result<BookDto>(new ArgumentException("Invalid file type"));
+
         var authors = await _uow.Books.GetAuthorsByListIds(requestBookDto.AuthorIds);
         var genres = await _uow.Books.GetGenresByListIds(requestBookDto.GenreIds);
 
@@ -131,6 +134,12 @@ public class BookService : IBookService
         if (genres.Count == 0)
             return new Result<BookDto>(new Exception($"Genres not exist"));
 
+        if (requestBookDto.PrimaryGenreId != null && genres.All(g => g.Id != requestBookDto.PrimaryGenreId))
+            return new Result<BookDto>(new Exception("Primary genre must be one of the selected genres"));
+
+        if (requestBookDto.Image != null && !ImageService.IsAllowed(requestBookDto.Image))
+            return new Result<BookDto>(new ArgumentException("Invalid file type"));
+
         book.Authors.Clear();
         book.Genres.Clear();
 
@@ -145,20 +154,25 @@ public class BookService : IBookService
         book.Description = requestBookDto.Description;
         book.Price = requestBookDto.Price;
         book.StockQuantity = requestBookDto.StockQuantity;
-        book.PrimaryGenreId = requestBookDto.PrimaryGenreId;
+        // The edit form does not send the primary genre, so it stays unless the book lost that genre.
+        book.PrimaryGenreId = requestBookDto.PrimaryGenreId
+                              ?? genres.FirstOrDefault(g => g.Id == book.PrimaryGenreId)?.Id;
 
         _uow.Books.Update(book);
 
+        var previousImage = book.ImagePath;
         if (requestBookDto.Image != null)
-        {  
-            if (!string.IsNullOrEmpty(book.ImagePath))
-            {
-                _imageService.DeleteBookImageAsync(book.ImagePath);
-            }
-            book.ImagePath = await _imageService.SaveBookImageAsync(requestBookDto.Image, book.Name);
+        {
+            book.ImagePath = await _imageService.SaveBookImageAsync(requestBookDto.Image);
         }
         
         await _uow.SaveChangesAsync();
+
+        if (requestBookDto.Image != null && !string.IsNullOrEmpty(previousImage))
+        {
+            _imageService.DeleteBookImageAsync(previousImage);
+        }
+
         return BookMapper.ToDto(book);
     }
 
@@ -177,6 +191,8 @@ public class BookService : IBookService
             ? BookMapper.ToDto(book)
             : new Result<BookDto>(new InsufficientStockException(book.Name, quantity, book.StockQuantity));
     }
+
+    public Task ReturnToStockAsync(int id, int quantity) => _uow.Books.IncrementStockAsync(id, quantity);
 
     public async Task DeleteBook(int id)
     {
