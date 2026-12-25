@@ -5,6 +5,7 @@ import app.airport.mapper.AirportEventMapper;
 import app.airport.repository.AirportRepository;
 import app.airport.service.AirportService;
 import app.airport.web.AirportChangeProducer;
+import app.exceptions.ResourceConflictException;
 import app.exceptions.ResourceNotFoundException;
 import cz.muni.fi.pa165.spring2025.group1.team4.events.airport.AirportChangeEvent;
 import org.junit.jupiter.api.BeforeEach;
@@ -160,5 +161,14 @@ public class AirportServiceTest {
 
         verify(repository).existsById(1L);
         verify(repository).save(airport);
+    }
+
+    @Test
+    void createAirport_RefusesATakenName() {
+        Airport airport = Airport.builder().name("Tuřany").build();
+        when(repository.existsByName("Tuřany")).thenReturn(true);
+
+        assertThrows(ResourceConflictException.class, () -> service.createAirport(airport));
+        verify(repository, never()).save(any());
     }
 }

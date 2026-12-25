@@ -13,7 +13,6 @@ public interface AirportMapper {
     @Mapping(target = "id", ignore = true)
     Airport toEntity(AirportCreateDTO airportCreateDTO);
 
-    @Mapping(target = "capacity", ignore = true)
     Airport toEntity(AirportUpdateDTO airportDTO);
 
     AirportDTO toDTO(Airport airport);

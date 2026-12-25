@@ -3,6 +3,7 @@ package app.airplane.dto;
 import app.airplane.entity.AirplaneType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -14,7 +15,9 @@ public class AirplaneCreateDTO {
     @NotNull
     private AirplaneType type;
     @NotNull
+    @Positive
     private Integer capacity;
     @NotNull
+    @Positive
     private Integer maximumTravelDistance;
 }

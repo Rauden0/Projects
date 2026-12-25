@@ -82,7 +82,7 @@ public class TestDataGenerator {
 
     private FlightSpan randomFlightSpan() {
         int indexFrom = random.nextInt(flightTimes.length - 5);
-        int indexTo = indexFrom + random.nextInt(5);
+        int indexTo = indexFrom + 1 + random.nextInt(4);
         return new FlightSpan(flightTimes[indexFrom], flightTimes[indexTo]);
     }
 
@@ -108,8 +108,8 @@ public class TestDataGenerator {
                 .flightCode(flightCode)
                 .arrivalAirportId(path.from)
                 .departureAirportId(path.to)
-                .arrivalTime(span.from)
-                .departureTime(span.to)
+                .departureTime(span.from)
+                .arrivalTime(span.to)
                 .price(price)
                 .availableSeats(availableSeats)
                 .totalSeats(totalSeats)

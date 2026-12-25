@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -44,6 +45,9 @@ public class StewardService {
 
     @Transactional
     public void deleteSteward(Steward steward) {
+        // The flights own the relation: without the steward they stay, and lose only the assignment.
+        stewardRepository.findById(steward.getId()).ifPresent(managed ->
+                Set.copyOf(managed.getFlights()).forEach(flight -> flight.getStewards().remove(managed)));
         stewardRepository.delete(steward);
         eventDispatcher.emitDelete(steward.getId());
     }

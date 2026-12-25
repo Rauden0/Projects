@@ -45,7 +45,7 @@ public class Flight {
 
     @ElementCollection
     @CollectionTable(name = "flight_stewards", joinColumns = @JoinColumn(name = "flight_id")
-            , uniqueConstraints = @UniqueConstraint(columnNames = "steward_id")
+            , uniqueConstraints = @UniqueConstraint(columnNames = {"flight_id", "steward_id"})
     )
     @Column(name = "steward_id")
     @Builder.Default

@@ -148,8 +148,8 @@ class RepositoryTests {
     void testDeleteByDepartureOrArrivalAirportId() {
         Flight flight = saveSampleFlight();
 
-        flightRepository.deleteByDepartureAirportIdOrArrivalAirportId(
-                flight.getDepartureAirportId(), flight.getArrivalAirportId());
+        flightRepository.deleteAll(flightRepository.findByDepartureAirportIdOrArrivalAirportId(
+                flight.getDepartureAirportId(), flight.getArrivalAirportId()));
 
         Optional<Flight> found = flightRepository.findById(flight.getId());
         assertThat(found).isNotPresent();
@@ -160,7 +160,7 @@ class RepositoryTests {
     void testDeleteByPlaneId() {
         Flight flight = saveSampleFlight();
 
-        flightRepository.deleteByPlaneId(flight.getPlaneId());
+        flightRepository.deleteAll(flightRepository.findByPlaneId(flight.getPlaneId()));
 
         Optional<Flight> found = flightRepository.findById(flight.getId());
         assertThat(found).isNotPresent();

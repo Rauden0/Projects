@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
@@ -54,7 +55,9 @@ public class SecurityConfiguration {
     @Bean
     @Profile("dev || test")
     SecurityFilterChain permissiveSecurityFilterChain(HttpSecurity http) throws Exception {
-        http.authorizeHttpRequests(x -> x.anyRequest().permitAll());
+        // Without a login there is no session to protect, and CSRF would refuse every write.
+        http.authorizeHttpRequests(x -> x.anyRequest().permitAll())
+                .csrf(AbstractHttpConfigurer::disable);
         return http.build();
     }
 

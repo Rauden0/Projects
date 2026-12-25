@@ -1,5 +1,7 @@
 package app.service;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import app.exceptions.FlightServiceException;
 import app.common.TestDataGenerator;
 import app.entity.Flight;
 import app.mapper.FlightEventMapper;
@@ -159,5 +161,36 @@ public class FlightServiceTest {
         verify(flightRepository).findAll(PageRequest.of(1,10));
 
         assertThat(flightsFromService).isEmpty();
+    }
+
+    @Test
+    void createFlight_RefusesImpossibleFlights() {
+        var backwards = TestDataGenerator.getDefaultFor(Flight.class);
+        backwards.setArrivalTime(backwards.getDepartureTime().minusHours(1));
+        var roundTrip = TestDataGenerator.getDefaultFor(Flight.class);
+        roundTrip.setArrivalAirportId(roundTrip.getDepartureAirportId());
+        var overbooked = TestDataGenerator.getDefaultFor(Flight.class);
+        overbooked.setAvailableSeats(overbooked.getTotalSeats() + 1);
+        for (var flight : List.of(backwards, roundTrip, overbooked)) {
+            assertThatThrownBy(() -> flightService.createFlight(flight)).isInstanceOf(FlightServiceException.class);
+            assertThatThrownBy(() -> flightService.updateFlight(flight)).isInstanceOf(FlightServiceException.class);
+        }
+        verify(flightRepository, never()).save(any());
+    }
+
+    @Test
+    void getFlightsByStatus_RefusesUnknownStatus() {
+        assertThatThrownBy(() -> flightService.getFlightsByStatus("NOPE", PageRequest.of(0, 5)))
+                .isInstanceOf(FlightServiceException.class);
+    }
+
+    @Test
+    void deleteFlightsByAirport_TellsOtherServicesAboutEachFlight() {
+        var flight = TestDataGenerator.getDefaultFor(Flight.class);
+        flight.setId(310L);
+        when(flightRepository.findByDepartureAirportIdOrArrivalAirportId(5L, 5L)).thenReturn(List.of(flight));
+        when(flightRepository.findById(310L)).thenReturn(Optional.of(flight));
+        flightService.deleteFlightsByAirport(5L);
+        verify(flightChangeProducer).sendFlightChange(any(FlightChangeEvent.class));
     }
 }

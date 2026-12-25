@@ -51,8 +51,8 @@ public interface FlightRepository extends JpaRepository<Flight, Long>, JpaSpecif
                                     @Param("currentFlightId") Long currentFlightId
     );
 
-    void deleteByDepartureAirportIdOrArrivalAirportId(Long departureAirportId, Long arrivalAirportId);
-    void deleteByPlaneId(Long airplaneId);
+    List<Flight> findByDepartureAirportIdOrArrivalAirportId(Long departureAirportId, Long arrivalAirportId);
+    List<Flight> findByPlaneId(Long airplaneId);
 
     @Query("SELECT f FROM Flight f LEFT JOIN FETCH f.stewardsIds WHERE f.flightCode = :code")
     Optional<Flight> findByFlightCodeWithStewards(@Param("code") String code);

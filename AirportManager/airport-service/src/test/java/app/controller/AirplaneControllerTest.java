@@ -99,6 +99,7 @@ class AirplaneControllerTest {
 
 
         AirplaneUpdateDTO updateDTO = new AirplaneUpdateDTO();
+        updateDTO.setId(1L);
         AirplaneDTO updatedDTO = new AirplaneDTO();
 
         when(facade.updateAirplane(any(AirplaneUpdateDTO.class))).thenReturn(updatedDTO);

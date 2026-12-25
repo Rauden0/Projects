@@ -16,7 +16,7 @@ public interface StewardMapper {
 
     default Page<StewardDto> toPage(Page<Steward> stewards) {
         return new PageImpl<>(toList(stewards.getContent()), stewards.getPageable(),
-                stewards.getTotalPages());
+                stewards.getTotalElements());
     }
 
     @Mapping(target = "flights", ignore = true)

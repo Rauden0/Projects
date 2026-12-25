@@ -72,6 +72,7 @@ class FlightStewardServiceTest {
         Steward steward = Steward.named("Anna", "Smith");
 
         when(flightRepo.find(inputFlight)).thenReturn(managedFlight);
+        when(stewardRepo.find(steward)).thenReturn(steward);
         when(flightRepo.existsFlightWithStewardBetweenGivenTimes(steward, departure, arrival)).thenReturn(false);
 
         service.addFlightSteward(inputFlight, steward);
@@ -94,6 +95,7 @@ class FlightStewardServiceTest {
         flight.setStewards(Set.of());
 
         when(flightRepo.find(any(Flight.class))).thenReturn(flight);
+        when(stewardRepo.find(any(Steward.class))).thenReturn(steward);
         when(flightRepo.existsFlightWithStewardBetweenGivenTimes(eq(steward), any(), any())).thenReturn(true);
 
         assertThatThrownBy(() ->

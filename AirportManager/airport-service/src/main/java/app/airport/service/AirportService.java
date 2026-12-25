@@ -4,6 +4,7 @@ import app.airport.entity.Airport;
 import app.airport.mapper.AirportEventMapper;
 import app.airport.repository.AirportRepository;
 import app.airport.web.AirportChangeProducer;
+import app.exceptions.ResourceConflictException;
 import app.exceptions.ResourceNotFoundException;
 import cz.muni.fi.pa165.spring2025.group1.team4.events.airport.AirportChangeEvent;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,9 @@ public class AirportService {
     public Airport createAirport(Airport airport) {
         logger.info("Creating Airport: " + airport);
 
+        if (airport != null && repository.existsByName(airport.getName())) {
+            throw nameTaken(airport);
+        }
         var newAirport = repository.save(airport);
         logger.info("Airport created with ID: " + airport.getId());
         logger.info("Sending airport change event for created airport with ID: " + airport.getId());
@@ -72,26 +76,22 @@ public class AirportService {
             throw new ResourceNotFoundException("Airport not found with id: " + airport.getId());
         }
 
-        if (airport.getId() != null)
-        {
-            var newCountry = airport.getCountry();
-            var newCity = airport.getCity();
-            var newName = airport.getName();
-            if (repository.existsOverlappingAirportExceptCurrentOne(airport.getId(), newCountry, newCity, newName))
-            {
-                logger.warning("Airport overlaps with another airport");
-                throw new ResourceNotFoundException("Airport overlaps with another airport");
-            }
+        if (repository.existsOtherWithName(airport.getId(), airport.getName())) {
+            throw nameTaken(airport);
         }
 
-        var updatedAirplane = repository.save(airport);
-        logger.info("Sending airport change event for updated airport with ID: " + updatedAirplane.getId());
-        changeProducer.sendAirportChange(AirportChangeEvent.updateEvent(eventMapper.toEventDto(updatedAirplane)));
+        var updatedAirport = repository.save(airport);
+        logger.info("Sending airport change event for updated airport with ID: " + updatedAirport.getId());
+        changeProducer.sendAirportChange(AirportChangeEvent.updateEvent(eventMapper.toEventDto(updatedAirport)));
 
-        return updatedAirplane;
+        return updatedAirport;
     }
 
     public boolean existsById(Long id) {
         return repository.existsById(id);
+    }
+
+    private static ResourceConflictException nameTaken(Airport airport) {
+        return new ResourceConflictException("Airport with name " + airport.getName() + " already exists");
     }
 }

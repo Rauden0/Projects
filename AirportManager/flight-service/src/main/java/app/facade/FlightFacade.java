@@ -6,6 +6,7 @@ import app.dto.FlightUpdateDTO;
 import app.exceptions.AirplaneNotFoundException;
 import app.exceptions.AirportNotFoundException;
 import app.exceptions.FlightNotFoundException;
+import app.exceptions.FlightServiceException;
 import app.mapper.FlightMapper;
 import app.service.AirplaneService;
 import app.service.AirportService;
@@ -46,7 +47,7 @@ public class FlightFacade {
     public FlightDTO updateFlight(FlightUpdateDTO flightUpdateDTO) {
         logger.info("Updating flight with ID: " + flightUpdateDTO.getId());
 
-        if (flightUpdateDTO.getDepartureAirportId() != null) {
+        if (flightUpdateDTO.getArrivalAirportId() != null) {
             logger.info("Validating arrival airport: " + flightUpdateDTO.getArrivalAirportId());
             if (airportService.getAirportById(flightUpdateDTO.getArrivalAirportId()) == null) {
                 throw new AirportNotFoundException("Airport with ID " + flightUpdateDTO.getArrivalAirportId() + " not found");
@@ -68,6 +69,13 @@ public class FlightFacade {
         if (existingFlight.isEmpty()) {
             logger.warning("Flight with ID " + flightUpdateDTO.getId() + " not found");
             throw new FlightNotFoundException("Flight with ID " + flightUpdateDTO.getId() + " not found");
+        }
+        if (flightUpdateDTO.getFlightCode() != null) {
+            // Checked before the entity changes: a query afterwards would flush the duplicate code.
+            var sameCode = flightService.getFlightByCode(flightUpdateDTO.getFlightCode());
+            if (sameCode.isPresent() && !sameCode.get().getId().equals(flightUpdateDTO.getId())) {
+                throw new FlightServiceException("Flight with code " + flightUpdateDTO.getFlightCode() + " already exists", 400);
+            }
         }
         flightMapper.updateFlightFromDto(flightUpdateDTO, existingFlight.get());
 

@@ -40,7 +40,7 @@ public class Steward {
     @Column(name = "family_name", length = 100)
     private @Getter @Setter String familyName;
 
-    @ManyToMany(mappedBy = "stewards", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE})
+    @ManyToMany(mappedBy = "stewards", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @ToString.Exclude
     private @Getter Set<Flight> flights = new HashSet<>();
 

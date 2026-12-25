@@ -4,6 +4,7 @@ import app.airplane.entity.Airplane;
 import app.airplane.mapper.AirplaneEventMapper;
 import app.airplane.repository.AirplaneRepository;
 import app.airplane.web.AirplaneChangeProducer;
+import app.exceptions.ResourceConflictException;
 import app.exceptions.ResourceNotFoundException;
 import cz.muni.fi.pa165.spring2025.group1.team4.events.airplane.AirplaneChangeEvent;
 import org.springframework.stereotype.Service;
@@ -78,8 +79,8 @@ public class AirplaneService {
             var newName = airplane.getName();
             if (repository.existsOverlappingAirplaneExceptCurrentOne(airplane.getId(), newType, newCapacity, newName))
             {
-                logger.warning("Airport overlaps with another airplane");
-                throw new ResourceNotFoundException("Airport overlaps with another airplane");
+                logger.warning("Airplane overlaps with another airplane");
+                throw new ResourceConflictException("Airplane overlaps with another airplane");
             }
         }
 

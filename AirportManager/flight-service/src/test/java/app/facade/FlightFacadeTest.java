@@ -1,5 +1,8 @@
 package app.facade;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import app.exceptions.AirportNotFoundException;
+import app.exceptions.FlightServiceException;
 import app.common.TestDataGenerator;
 import app.dto.FlightCreateDTO;
 import app.dto.FlightDTO;
@@ -205,5 +208,25 @@ public class FlightFacadeTest {
         verify(flightMapper).toDTO(flightWithId);
 
         assertThat(flightFromFacade).isEqualTo(desiredDto);
+    }
+
+    @Test
+    void updateFlight_ChecksOnlyTheAirportThatChanges() {
+        var update = new FlightUpdateDTO();
+        update.setId(1L);
+        update.setArrivalAirportId(999L);
+        assertThatThrownBy(() -> flightFacade.updateFlight(update)).isInstanceOf(AirportNotFoundException.class);
+        verify(airportService, never()).getAirportById(null);
+    }
+
+    @Test
+    void updateFlight_RefusesTheCodeOfAnotherFlight() {
+        var update = new FlightUpdateDTO();
+        update.setId(1L);
+        update.setFlightCode("AB-1");
+        when(flightService.getFlightById(1L)).thenReturn(Optional.of(Flight.builder().id(1L).build()));
+        when(flightService.getFlightByCode("AB-1")).thenReturn(Optional.of(Flight.builder().id(2L).build()));
+        assertThatThrownBy(() -> flightFacade.updateFlight(update)).isInstanceOf(FlightServiceException.class);
+        verify(flightService, never()).updateFlight(any());
     }
 }

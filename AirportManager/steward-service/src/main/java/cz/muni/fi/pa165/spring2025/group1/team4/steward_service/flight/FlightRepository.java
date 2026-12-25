@@ -20,8 +20,8 @@ public interface FlightRepository
                 Flight flight
             where
                 :steward member of stewards
-                and (:otherDeparture between departureTime and arrivalTime
-                    or :otherArrival between departureTime and arrivalTime)
+                and departureTime <= :otherArrival
+                and arrivalTime >= :otherDeparture
                         """)
     boolean existsFlightWithStewardBetweenGivenTimes(Steward steward,
             LocalDateTime otherDeparture, LocalDateTime otherArrival);

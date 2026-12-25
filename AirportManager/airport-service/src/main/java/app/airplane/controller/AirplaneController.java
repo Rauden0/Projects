@@ -87,7 +87,7 @@ public class AirplaneController {
     }))
     @ApiResponse(responseCode = "200", description = "Airplane updated successfully")
     @PutMapping
-    public ResponseEntity<AirplaneDTO> updateAirplane(@RequestBody AirplaneUpdateDTO airplane) {
+    public ResponseEntity<AirplaneDTO> updateAirplane(@Valid @RequestBody AirplaneUpdateDTO airplane) {
         logger.info("Updating Airplane: " + airplane.getId());
         return ResponseEntity.ok(facade.updateAirplane(airplane));
     }

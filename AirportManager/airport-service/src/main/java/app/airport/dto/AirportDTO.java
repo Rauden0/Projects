@@ -16,4 +16,5 @@ public class AirportDTO {
     private String city;
     @NotBlank
     private String name;
+    private Integer capacity;
 }

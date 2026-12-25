@@ -41,14 +41,7 @@ public class FlightService {
     @Transactional
     public Flight createFlight(Flight flight) {
         logger.info("Creating new flight with details: " + flight);
-        if (flight.getDepartureAirportId() == null || flight.getArrivalAirportId() == null) {
-            logger.warning("Flight must have both departure and arrival airports");
-            throw new FlightServiceException("Flight must have both departure and arrival airports", 400);
-        }
-        if (flight.getDepartureTime().isAfter(flight.getArrivalTime())) {
-            logger.warning("Flight departure time must be before arrival time");
-            throw new FlightServiceException("Flight departure time must be before arrival time", 400);
-        }
+        validateFlight(flight);
         if (flightRepository.existsOverlappingFlight(flight.getPlaneId(), flight.getDepartureTime(),flight.getArrivalTime()))
         {
             logger.warning("Flight overlaps with another flight");
@@ -84,6 +77,7 @@ public class FlightService {
     @Transactional
     public Flight updateFlight(Flight flight) {
         logger.info("Updating flight with ID: " + flight.getId());
+        validateFlight(flight);
         if (flight.getPlaneId() != null)
         {
             var new_departure = flight.getDepartureTime();
@@ -129,7 +123,7 @@ public class FlightService {
 
     public List<Flight> getFlightsByStatus(String status, Pageable pageable) {
         logger.info("Fetching flights with status: " + status + ", pageable: " + pageable);
-        return flightRepository.findByStatus(Status.valueOf(status), pageable).getContent();
+        return flightRepository.findByStatus(parseStatus(status), pageable).getContent();
     }
 
 
@@ -147,11 +141,11 @@ public class FlightService {
 
     @Transactional
     public void deleteFlightsByAirport(Long airportId) {
-        flightRepository.deleteByDepartureAirportIdOrArrivalAirportId(airportId, airportId);
+        deleteAll(flightRepository.findByDepartureAirportIdOrArrivalAirportId(airportId, airportId));
     }
     @Transactional
     public void deleteFlightsByAirplaneId(Long airplaneId) {
-        flightRepository.deleteByPlaneId(airplaneId);
+        deleteAll(flightRepository.findByPlaneId(airplaneId));
     }
     @Transactional
     public void unassignSteward(Long flightId, Long stewardCode) {
@@ -170,6 +164,44 @@ public class FlightService {
     }
     public List<Flight> getFlightsWithSteward(Long stewardId) {
         return flightRepository.findFlightsByStewardId(stewardId);
+    }
+
+    /** Deletes the flights one by one, so that the other services hear about each of them. */
+    private void deleteAll(List<Flight> flights) {
+        for (Flight flight : flights) {
+            deleteFlight(flight.getId());
+        }
+    }
+
+    private static Status parseStatus(String status) {
+        try {
+            return Status.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw new FlightServiceException("Unknown flight status " + status, 400);
+        }
+    }
+
+    private static void validateFlight(Flight flight) {
+        if (flight.getDepartureAirportId() == null || flight.getArrivalAirportId() == null) {
+            throw invalid("Flight must have both departure and arrival airports");
+        }
+        if (flight.getDepartureAirportId().equals(flight.getArrivalAirportId())) {
+            throw invalid("Flight must arrive at another airport than it departs from");
+        }
+        if (!flight.getDepartureTime().isBefore(flight.getArrivalTime())) {
+            throw invalid("Flight departure time must be before arrival time");
+        }
+        if (flight.getPrice() < 0) {
+            throw invalid("Flight price must not be negative");
+        }
+        if (flight.getAvailableSeats() < 0 || flight.getAvailableSeats() > flight.getTotalSeats()) {
+            throw invalid("Available seats must be between 0 and the total number of seats");
+        }
+    }
+
+    private static FlightServiceException invalid(String message) {
+        logger.warning(message);
+        return new FlightServiceException(message, 400);
     }
 
 }

@@ -21,6 +21,9 @@ public class FlightService {
 
     @Transactional
     public void update(Flight flight) {
+        // The event says nothing about stewards, so the ones assigned here stay.
+        flightRepository.findById(flight.getId())
+                .ifPresent(existing -> flight.setStewards(existing.getStewards()));
         flightRepository.save(flight);
     }
 

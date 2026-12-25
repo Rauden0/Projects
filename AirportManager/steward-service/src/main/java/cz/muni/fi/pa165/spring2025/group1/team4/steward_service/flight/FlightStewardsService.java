@@ -4,6 +4,7 @@ import cz.muni.fi.pa165.spring2025.group1.team4.steward_service.common.ResourceC
 import cz.muni.fi.pa165.spring2025.group1.team4.steward_service.common.ResourceNotFoundException;
 import cz.muni.fi.pa165.spring2025.group1.team4.steward_service.flight.jms.StewardAssignmentEventDispatcher;
 import cz.muni.fi.pa165.spring2025.group1.team4.steward_service.steward.Steward;
+import cz.muni.fi.pa165.spring2025.group1.team4.steward_service.steward.StewardRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,7 @@ import java.util.List;
 public class FlightStewardsService {
 
     private final FlightRepository flightRepository;
+    private final StewardRepository stewardRepository;
     private final StewardAssignmentEventDispatcher dispatcher;
 
     @Transactional(readOnly = true)
@@ -29,10 +31,11 @@ public class FlightStewardsService {
         if (flightManaged.getStewards().contains(steward)) {
             return;
         }
-        if (stewardBusyDuringFlightDuration(steward, flightManaged)) {
+        Steward stewardManaged = stewardRepository.find(steward);
+        if (stewardBusyDuringFlightDuration(stewardManaged, flightManaged)) {
             throw ResourceConflictException.notAvailable("steward");
         }
-        flightManaged.getStewards().add(steward);
+        flightManaged.getStewards().add(stewardManaged);
         dispatcher.emitCreation(steward, flightManaged);
     }
 

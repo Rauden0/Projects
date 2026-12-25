@@ -58,7 +58,7 @@ public class FlightControllerIntegrationTest {
     void testCreateFlight() throws Exception {
         FlightCreateDTO dto = TestDataGenerator.getDefaultFor(FlightCreateDTO.class);
         dto.setDepartureAirportId(1L);
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setPlaneId(1L);
 
         String json = objectMapper.writeValueAsString(dto);
@@ -79,7 +79,7 @@ public class FlightControllerIntegrationTest {
     private Integer createFlight(int seed) throws Exception {
         FlightCreateDTO dto = TestDataGenerator.instance(seed).of(FlightCreateDTO.class);
         dto.setDepartureAirportId(1L);
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setPlaneId(1L);
 
         String json = objectMapper.writeValueAsString(dto);
@@ -117,7 +117,7 @@ public class FlightControllerIntegrationTest {
 
         FlightUpdateDTO dto = TestDataGenerator.getDefaultFor(FlightUpdateDTO.class);
         dto.setId(Long.valueOf(id));
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setDepartureAirportId(1L);
         dto.setPlaneId(1L);
         dto.setPrice(999);
@@ -193,7 +193,7 @@ public class FlightControllerIntegrationTest {
     void testUpdateFlightPrice() throws Exception {
         Integer id = createFlight(0);
         FlightUpdateDTO dto = TestDataGenerator.getDefaultFor(FlightUpdateDTO.class);
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setDepartureAirportId(1L);
         dto.setPlaneId(1L);
         dto.setId(Long.valueOf(id));
@@ -213,7 +213,7 @@ public class FlightControllerIntegrationTest {
     void testCreateFlightInvalidTimeRange() throws Exception {
         FlightCreateDTO dto = TestDataGenerator.getDefaultFor(FlightCreateDTO.class);
         dto.setDepartureTime(dto.getArrivalTime().plusHours(2));
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setDepartureAirportId(1L);
         dto.setPlaneId(1L);
 
@@ -257,7 +257,7 @@ public class FlightControllerIntegrationTest {
     void testGetFlightByCode() throws Exception {
         FlightCreateDTO dto = TestDataGenerator.getDefaultFor(FlightCreateDTO.class);
         dto.setDepartureAirportId(1L);
-        dto.setArrivalAirportId(1L);
+        dto.setArrivalAirportId(2L);
         dto.setPlaneId(1L);
         dto.setFlightCode("FL123");
         dto.setDepartureTime(dto.getDepartureTime().plusHours(1));
