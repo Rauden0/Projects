@@ -12,6 +12,12 @@ Each service has to be run from its own repository. E.g. I want to run airport-a
 
 ### Running with Docker
 
+Create a local `.env` first and set your own `GRAFANA_PASSWORD` in it. The file is ignored by git:
+
+```sh
+cp .env.example .env
+```
+
 To start all services with Docker:
 
 ```sh
@@ -37,7 +43,7 @@ SEED_DATA=false docker compose up -d --force-recreate
 ## Monitoring
 Grafana is available at http://localhost:3000
 
-Default login: admin / admin
+Login: `admin` and the `GRAFANA_PASSWORD` from your `.env`
 
 Provisioned dashboard is located at: dashboards/JVM (Micrometer)
 

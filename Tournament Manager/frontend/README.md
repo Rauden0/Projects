@@ -3,7 +3,10 @@ with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/
 
 ## Getting Started
 
-First, run the development server:
+First, copy `.env.example` to `.env` and fill in the Auth0 values (`AUTH0_SECRET`, `AUTH0_ISSUER_BASE_URL`,
+`AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`). The `.env` file is ignored by git.
+
+Then run the development server:
 
 ```bash
 npm run dev

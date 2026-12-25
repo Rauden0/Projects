@@ -1,0 +1,14 @@
+bin/
+obj/
+
+# Local databases, they hold accounts and password hashes
+*.db
+*.db-shm
+*.db-wal
+
+# Local settings with secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
