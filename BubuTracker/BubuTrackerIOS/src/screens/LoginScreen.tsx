@@ -43,10 +43,14 @@ export default function LoginScreen({ onLoggedIn }: Props) {
           {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Log in / Sign up</Text>}
         </TouchableOpacity>
 
-        <Text style={styles.debugLabel}>Auth0 redirect URI (add to dashboard):</Text>
-        <Text selectable style={styles.debugValue}>
-          {getRedirectUri()}
-        </Text>
+        {__DEV__ && (
+          <>
+            <Text style={styles.debugLabel}>Auth0 redirect URI (add to dashboard):</Text>
+            <Text selectable style={styles.debugValue}>
+              {getRedirectUri()}
+            </Text>
+          </>
+        )}
       </View>
 
       <AppDialog

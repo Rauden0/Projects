@@ -71,7 +71,8 @@ class LocationService : Service() {
             UPDATE_INTERVAL_MS
         )
             .setMinUpdateIntervalMillis(MIN_UPDATE_INTERVAL_MS)
-            .setMinUpdateDistanceMeters(MIN_UPDATE_DISTANCE_M)
+            // No minimum distance: a phone that lies still must report too, or its "last seen"
+            // grows old. shouldUpload() filters out the updates that are not worth sending.
             .setMaxUpdateDelayMillis(MAX_UPDATE_DELAY_MS)
             .build()
 

@@ -24,7 +24,7 @@ class BubuTrackerApp : Application() {
             getAccessToken = { SessionHolder.instance.getAccessToken() },
             getRefreshToken = { SessionHolder.instance.getRefreshToken() },
             tokenRefresher = Auth0TokenRefresher(),
-            onTokenRefreshed = { newAccessToken -> SessionHolder.instance.saveAccessToken(newAccessToken) },
+            onTokenRefreshed = { SessionHolder.instance.saveCredentials(it.accessToken, it.refreshToken) },
             onSessionExpired = ::forceLogout,
         )
 

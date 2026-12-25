@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, SafeAreaView, StyleSheet } from "react-native";
+import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { setOnSessionExpired, api } from "./src/api/client";
 import { isLoggedIn } from "./src/auth/session";
 import { logout } from "./src/auth/auth0";
@@ -7,8 +7,9 @@ import LoginScreen from "./src/screens/LoginScreen";
 import ProfileScreen from "./src/screens/ProfileScreen";
 import MapScreen from "./src/screens/MapScreen";
 import { clearProfile, getFreshProfile, setProfile } from "./src/state/profileStore";
+import { colors } from "./src/theme";
 
-type Screen = "loading" | "login" | "profile-required" | "profile-edit" | "map";
+type Screen = "loading" | "login" | "profile-required" | "profile-edit" | "map" | "offline";
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("loading");
@@ -42,8 +43,9 @@ export default function App() {
       } else {
         setScreen("map");
       }
-    } catch {
-      setScreen("login");
+    } catch (error) {
+      // Only a refused session needs a new login; without network the user can try again.
+      setScreen((error as { status?: number }).status === 401 ? "login" : "offline");
     }
   };
 
@@ -59,6 +61,21 @@ export default function App() {
       return (
         <SafeAreaView style={styles.loading}>
           <ActivityIndicator size="large" />
+        </SafeAreaView>
+      );
+    case "offline":
+      return (
+        <SafeAreaView style={styles.loading}>
+          <Text style={styles.offlineText}>Could not reach the server.</Text>
+          <TouchableOpacity
+            testID="retry"
+            onPress={() => {
+              setScreen("loading");
+              routeBasedOnProfile();
+            }}
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </TouchableOpacity>
         </SafeAreaView>
       );
     case "login":
@@ -88,4 +105,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#FFF8FB" },
+  offlineText: { fontSize: 16, color: colors.onSurface, marginBottom: 16 },
+  retryText: { fontSize: 16, fontWeight: "700", color: colors.brandPrimary },
 });

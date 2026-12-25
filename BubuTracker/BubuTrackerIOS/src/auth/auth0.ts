@@ -1,7 +1,7 @@
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { AUTH0_AUDIENCE, AUTH0_CLIENT_ID, AUTH0_DOMAIN } from "../config";
-import { clearSession, getRefreshToken, saveAccessToken, saveCredentials } from "./session";
+import { clearSession, getRefreshToken, saveCredentials } from "./session";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -70,6 +70,8 @@ export async function logout(): Promise<void> {
   }
 }
 
+// Null means the session is over. Anything else that goes wrong (no signal, Auth0 down) throws,
+// so that a moment without network does not log the user out.
 export async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = await getRefreshToken();
   if (!refreshToken) {
@@ -80,9 +82,13 @@ export async function refreshAccessToken(): Promise<string | null> {
       { clientId: AUTH0_CLIENT_ID, refreshToken },
       discovery
     );
-    await saveAccessToken(result.accessToken);
+    // Auth0 may rotate the refresh token; the old one stops working then.
+    await saveCredentials(result.accessToken, result.refreshToken ?? null);
     return result.accessToken;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof AuthSession.TokenError) {
+      return null;
+    }
+    throw error;
   }
 }

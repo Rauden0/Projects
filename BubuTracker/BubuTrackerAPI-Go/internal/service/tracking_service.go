@@ -28,7 +28,17 @@ func (s *TrackingService) ListIncomingRequests(ctx context.Context, trackedUserI
 }
 
 func (s *TrackingService) ListOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error) {
-	return s.tracking.GetOutgoingRequests(ctx, trackerID)
+	requests, err := s.tracking.GetOutgoingRequests(ctx, trackerID)
+	if err != nil {
+		return nil, err
+	}
+	// The tracker knows the email they typed; whose it is stays private until
+	// that person accepts.
+	for i := range requests {
+		requests[i].FirstName = ""
+		requests[i].LastName = ""
+	}
+	return requests, nil
 }
 
 func (s *TrackingService) ListFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error) {

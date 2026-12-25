@@ -1,4 +1,4 @@
-import React from "react";
+import React, { type ReactNode } from "react";
 import { FlatList, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Avatar from "./Avatar";
 import { colors } from "../theme";
@@ -16,6 +16,8 @@ interface Props {
   /** When set, shows ✓ / ✕ instead of opening a confirm dialog. */
   onAccept?: (person: UserProfile) => void;
   onReject?: (person: UserProfile) => void;
+  /** Shown on top of the list, such as a confirm dialog. */
+  children?: ReactNode;
 }
 
 function displayName(person: UserProfile): string {
@@ -34,6 +36,7 @@ export default function PersonListModal({
   onAction,
   onAccept,
   onReject,
+  children,
 }: Props) {
   const showDecide = Boolean(onAccept && onReject);
 
@@ -99,6 +102,7 @@ export default function PersonListModal({
           ) : null}
         </View>
       </TouchableOpacity>
+      {children}
     </Modal>
   );
 }

@@ -4,17 +4,26 @@ import okhttp3.Authenticator
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import java.io.IOException
 
-/** Blocking refresh — OkHttp invokes Authenticator synchronously on the 401 thread. */
+/** [refreshToken] is set when the server rotated it; the old one stops working then. */
+data class RefreshedTokens(val accessToken: String, val refreshToken: String? = null)
+
+/**
+ * Blocking refresh — OkHttp invokes Authenticator synchronously on the 401 thread.
+ * Null means the session is over; an [IOException] that the refresh could not be tried (no
+ * network, Auth0 down), which fails the request but keeps the user logged in.
+ */
 fun interface TokenRefresher {
-    fun refresh(refreshToken: String): String?
+    @Throws(IOException::class)
+    fun refresh(refreshToken: String): RefreshedTokens?
 }
 
 class SessionAuthenticator(
     private val getAccessToken: () -> String? = { null },
     private val getRefreshToken: () -> String?,
     private val tokenRefresher: TokenRefresher,
-    private val onTokenRefreshed: (String) -> Unit,
+    private val onTokenRefreshed: (RefreshedTokens) -> Unit,
     private val onSessionExpired: () -> Unit,
 ) : Authenticator {
     // OkHttp can invoke authenticate() concurrently from multiple dispatcher
@@ -25,6 +34,7 @@ class SessionAuthenticator(
     // the session was fine.
     private val refreshLock = Any()
 
+    @Throws(IOException::class)
     override fun authenticate(route: Route?, response: Response): Request? {
         if (priorResponseCount(response) >= MAX_ATTEMPTS) {
             // Stop after one refresh+retry to avoid an auth loop.
@@ -49,15 +59,15 @@ class SessionAuthenticator(
                 return null
             }
 
-            val newAccessToken = tokenRefresher.refresh(refreshToken)
-            if (newAccessToken.isNullOrBlank()) {
+            val refreshed = tokenRefresher.refresh(refreshToken)
+            if (refreshed == null || refreshed.accessToken.isBlank()) {
                 onSessionExpired()
                 return null
             }
 
-            onTokenRefreshed(newAccessToken)
+            onTokenRefreshed(refreshed)
             return response.request.newBuilder()
-                .header("Authorization", "Bearer $newAccessToken")
+                .header("Authorization", "Bearer ${refreshed.accessToken}")
                 .build()
         }
     }

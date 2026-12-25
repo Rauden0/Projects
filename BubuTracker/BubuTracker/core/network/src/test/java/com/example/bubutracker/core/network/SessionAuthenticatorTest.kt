@@ -9,9 +9,11 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 class SessionAuthenticatorTest {
     private lateinit var server: MockWebServer
@@ -41,8 +43,8 @@ class SessionAuthenticatorTest {
         var sessionExpired = false
         val authenticator = SessionAuthenticator(
             getRefreshToken = { "refresh-token" },
-            tokenRefresher = TokenRefresher { "new-access-token" },
-            onTokenRefreshed = { savedToken = it },
+            tokenRefresher = TokenRefresher { RefreshedTokens("new-access-token") },
+            onTokenRefreshed = { savedToken = it.accessToken },
             onSessionExpired = { sessionExpired = true },
         )
 
@@ -67,7 +69,7 @@ class SessionAuthenticatorTest {
         var sessionExpired = false
         val authenticator = SessionAuthenticator(
             getRefreshToken = { null },
-            tokenRefresher = TokenRefresher { "should-not-be-called" },
+            tokenRefresher = TokenRefresher { RefreshedTokens("should-not-be-called") },
             onTokenRefreshed = { },
             onSessionExpired = { sessionExpired = true },
         )
@@ -103,6 +105,47 @@ class SessionAuthenticatorTest {
     }
 
     @Test
+    fun keepsTheSessionWhenTheRefreshHasNoNetwork() {
+        server.enqueue(MockResponse().setResponseCode(401))
+
+        var sessionExpired = false
+        val authenticator = SessionAuthenticator(
+            getRefreshToken = { "refresh-token" },
+            tokenRefresher = TokenRefresher { throw IOException("offline") },
+            onTokenRefreshed = { },
+            onSessionExpired = { sessionExpired = true },
+        )
+
+        assertThrows(IOException::class.java) {
+            clientWith(authenticator)
+                .newCall(Request.Builder().url(server.url("/ping")).build())
+                .execute()
+        }
+        assertFalse(sessionExpired)
+    }
+
+    @Test
+    fun handsOverTheRotatedRefreshToken() {
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(200))
+
+        var saved: RefreshedTokens? = null
+        val authenticator = SessionAuthenticator(
+            getRefreshToken = { "refresh-token" },
+            tokenRefresher = TokenRefresher { RefreshedTokens("access-2", "refresh-2") },
+            onTokenRefreshed = { saved = it },
+            onSessionExpired = { },
+        )
+
+        clientWith(authenticator)
+            .newCall(Request.Builder().url(server.url("/ping")).build())
+            .execute()
+            .close()
+
+        assertEquals(RefreshedTokens("access-2", "refresh-2"), saved)
+    }
+
+    @Test
     fun givesUpAfterOneRetryInsteadOfLoopingForever() {
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(MockResponse().setResponseCode(401))
@@ -111,7 +154,7 @@ class SessionAuthenticatorTest {
         var sessionExpired = false
         val authenticator = SessionAuthenticator(
             getRefreshToken = { "refresh-token" },
-            tokenRefresher = TokenRefresher { refreshCalls++; "new-access-token" },
+            tokenRefresher = TokenRefresher { refreshCalls++; RefreshedTokens("new-access-token") },
             onTokenRefreshed = { },
             onSessionExpired = { sessionExpired = true },
         )
@@ -136,7 +179,7 @@ class SessionAuthenticatorTest {
         val authenticator = SessionAuthenticator(
             getAccessToken = { "already-refreshed-token" },
             getRefreshToken = { "refresh-token" },
-            tokenRefresher = TokenRefresher { refreshCalls++; "should-not-be-used" },
+            tokenRefresher = TokenRefresher { refreshCalls++; RefreshedTokens("should-not-be-used") },
             onTokenRefreshed = { tokenRefreshedCalls++ },
             onSessionExpired = { },
         )

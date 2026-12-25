@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -20,6 +20,8 @@ type Props = {
   onClose: () => void;
   onError: (message: string) => void;
   onPickPending: (person: UserProfile) => void;
+  /** Shown on top of this modal, such as an error dialog. */
+  children?: ReactNode;
 };
 
 function displayName(person: UserProfile): string {
@@ -27,7 +29,9 @@ function displayName(person: UserProfile): string {
   return name || person.email;
 }
 
-export default function TrackSomeoneModal({ visible, onClose, onError, onPickPending }: Props) {
+export default function TrackSomeoneModal({ visible, onClose, onError, onPickPending, children }: Props) {
+  // Handed over once this modal is gone: iOS does not open one modal while another closes.
+  const pickedRef = useRef<UserProfile | null>(null);
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState<UserProfile[]>([]);
   const [loadingPending, setLoadingPending] = useState(false);
@@ -66,7 +70,17 @@ export default function TrackSomeoneModal({ visible, onClose, onError, onPickPen
   };
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="fade"
+      transparent
+      onRequestClose={onClose}
+      onDismiss={() => {
+        const picked = pickedRef.current;
+        pickedRef.current = null;
+        if (picked) onPickPending(picked);
+      }}
+    >
       <View style={styles.backdrop}>
         <View style={styles.card}>
           <Text style={styles.title}>Track someone</Text>
@@ -105,8 +119,8 @@ export default function TrackSomeoneModal({ visible, onClose, onError, onPickPen
                 <TouchableOpacity
                   style={styles.row}
                   onPress={() => {
+                    pickedRef.current = item;
                     onClose();
-                    onPickPending(item);
                   }}
                 >
                   <Avatar
@@ -129,6 +143,7 @@ export default function TrackSomeoneModal({ visible, onClose, onError, onPickPen
           </TouchableOpacity>
         </View>
       </View>
+      {children}
     </Modal>
   );
 }

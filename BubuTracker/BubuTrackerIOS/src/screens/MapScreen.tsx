@@ -124,38 +124,68 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
     return () => clearInterval(interval);
   }, [appActive, loadMyProfile, loadTrackedLocations]);
 
+  const uploadPosition = useCallback((coords: Location.LocationObjectCoords) => {
+    setMyPosition(coords);
+    const { latitude, longitude } = coords;
+    const prev = lastUploadedRef.current;
+    const now = Date.now();
+    const moved =
+      !prev || haversineMeters(prev.lat, prev.lng, latitude, longitude) >= LOCATION_DISTANCE_M;
+    const stale = !prev || now - prev.at >= FORCE_UPLOAD_INTERVAL_MS;
+    if (!moved && !stale) {
+      return;
+    }
+    const upload = { lat: latitude, lng: longitude, at: now };
+    lastUploadedRef.current = upload;
+    api.updateMyLocation(latitude, longitude).catch(() => {
+      // Not on the server, so the next position is sent again.
+      if (lastUploadedRef.current === upload) {
+        lastUploadedRef.current = null;
+      }
+    });
+  }, []);
+
   useEffect(() => {
+    if (!appActive) {
+      return;
+    }
+    let stopped = false;
     let subscription: Location.LocationSubscription | null = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
+      if (status !== "granted" || stopped) {
         return;
       }
-      subscription = await Location.watchPositionAsync(
+      const watch = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
           timeInterval: POLL_INTERVAL_MS,
           distanceInterval: LOCATION_DISTANCE_M,
         },
-        (location) => {
-          setMyPosition(location.coords);
-          const { latitude, longitude } = location.coords;
-          const prev = lastUploadedRef.current;
-          const now = Date.now();
-          const moved =
-            !prev ||
-            haversineMeters(prev.lat, prev.lng, latitude, longitude) >= LOCATION_DISTANCE_M;
-          const stale = !prev || now - prev.at >= FORCE_UPLOAD_INTERVAL_MS;
-          if (!moved && !stale) {
-            return;
-          }
-          lastUploadedRef.current = { lat: latitude, lng: longitude, at: now };
-          api.updateMyLocation(latitude, longitude).catch(() => undefined);
-        }
+        (location) => uploadPosition(location.coords)
       );
+      if (stopped) {
+        watch.remove();
+        return;
+      }
+      subscription = watch;
+      // The watch is silent while the phone does not move, and the others would see an ever
+      // older "last seen".
+      interval = setInterval(() => {
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+          .then((location) => {
+            if (!stopped) uploadPosition(location.coords);
+          })
+          .catch(() => undefined);
+      }, FORCE_UPLOAD_INTERVAL_MS);
     })();
-    return () => subscription?.remove();
-  }, []);
+    return () => {
+      stopped = true;
+      subscription?.remove();
+      if (interval) clearInterval(interval);
+    };
+  }, [appActive, uploadPosition]);
 
   const centerOnPerson = (location: TrackedLocation) => {
     if (location.latitude == null || location.longitude == null) {
@@ -252,8 +282,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
             api
               .removeFollower(follower.id)
               .then(() => {
-                setFollowersVisible(false);
-                showInfo("Access revoked");
+                setFollowers((current) => current.filter((person) => person.id !== follower.id));
               })
               .catch((error) => showError(actionErrorMessage(error))),
         },
@@ -286,7 +315,22 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
     });
   };
 
-  const dialogButtons: DialogButton[] = dialog?.buttons ?? [];
+  // iOS shows a second modal only from inside the open one, so the dialog lives there.
+  const modalOpen =
+    trackSomeoneVisible ||
+    requestsVisible ||
+    followersVisible ||
+    selectedPending !== null ||
+    selectedPerson !== null;
+  const dialogElement = (
+    <AppDialog
+      visible={dialog !== null}
+      title={dialog?.title}
+      message={dialog?.message}
+      buttons={dialog?.buttons ?? []}
+      onRequestClose={() => setDialog(null)}
+    />
+  );
 
   return (
     <View style={styles.container}>
@@ -376,7 +420,9 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
         onClose={() => setTrackSomeoneVisible(false)}
         onError={showError}
         onPickPending={(person) => setSelectedPending(person)}
-      />
+      >
+        {dialogElement}
+      </TrackSomeoneModal>
 
       <Modal visible={selectedPending !== null} animationType="slide" transparent onRequestClose={() => setSelectedPending(null)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setSelectedPending(null)}>
@@ -402,7 +448,6 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
                   style={styles.stopTrackingButton}
                   onPress={() => {
                     const person = selectedPending;
-                    setSelectedPending(null);
                     setDialog({
                       title: "Cancel request?",
                       message: `Cancel your tracking request to ${
@@ -416,7 +461,10 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
                           onPress: () =>
                             api
                               .removeTracking(person.id)
-                              .then(loadTrackedLocations)
+                              .then(() => {
+                                setSelectedPending(null);
+                                loadTrackedLocations();
+                              })
                               .catch((error) => showError(actionErrorMessage(error))),
                         },
                       ],
@@ -429,6 +477,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
             )}
           </View>
         </TouchableOpacity>
+        {dialogElement}
       </Modal>
 
       <Modal visible={selectedPerson !== null} animationType="slide" transparent onRequestClose={() => setSelectedPerson(null)}>
@@ -464,6 +513,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
             )}
           </View>
         </TouchableOpacity>
+        {dialogElement}
       </Modal>
 
       <PersonListModal
@@ -474,7 +524,9 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
         onAccept={acceptIncoming}
         onReject={rejectIncoming}
         onClose={() => setRequestsVisible(false)}
-      />
+      >
+        {dialogElement}
+      </PersonListModal>
       <PersonListModal
         visible={followersVisible}
         title="Followers"
@@ -482,15 +534,11 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
         emptyText="No one is tracking you yet"
         onPick={handleRevokeFollower}
         onClose={() => setFollowersVisible(false)}
-      />
+      >
+        {dialogElement}
+      </PersonListModal>
 
-      <AppDialog
-        visible={dialog !== null}
-        title={dialog?.title}
-        message={dialog?.message}
-        buttons={dialogButtons}
-        onRequestClose={() => setDialog(null)}
-      />
+      {!modalOpen && dialogElement}
     </View>
   );
 }

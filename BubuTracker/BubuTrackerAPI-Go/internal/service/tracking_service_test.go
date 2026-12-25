@@ -70,7 +70,7 @@ func TestTrackingService_AddTracking_RejectsDuplicate(t *testing.T) {
 func TestTrackingService_AddTracking_CreatesPendingRequestNotVisibleYet(t *testing.T) {
 	users := newFakeUserRepo()
 	tracker := domain.User{ID: uuid.New(), Email: "tracker@example.com"}
-	target := domain.User{ID: uuid.New(), Email: "target@example.com"}
+	target := domain.User{ID: uuid.New(), Email: "target@example.com", FirstName: "Tara", LastName: "Get"}
 	users.seed(tracker)
 	users.seed(target)
 
@@ -89,6 +89,7 @@ func TestTrackingService_AddTracking_CreatesPendingRequestNotVisibleYet(t *testi
 	require.NoError(t, err)
 	require.Len(t, outgoing, 1)
 	assert.Equal(t, target.Email, outgoing[0].Email)
+	assert.Empty(t, outgoing[0].FirstName+outgoing[0].LastName, "the name stays private until they accept")
 
 	requests, err := svc.ListIncomingRequests(context.Background(), target.ID)
 	require.NoError(t, err)

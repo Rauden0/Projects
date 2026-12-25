@@ -51,6 +51,18 @@ describe("api client 401 handling", () => {
     expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the session when the refresh fails for lack of network", async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValue(jsonResponse(401, {}));
+    (refreshAccessToken as jest.Mock).mockRejectedValue(new TypeError("Network request failed"));
+    const onExpired = jest.fn();
+    setOnSessionExpired(onExpired);
+
+    await expect(api.getMe()).rejects.toBeInstanceOf(TypeError);
+
+    expect(clearSession).not.toHaveBeenCalled();
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
   it("does not retry a second time when the retried request also 401s", async () => {
     (globalThis.fetch as jest.Mock).mockResolvedValue(jsonResponse(401, {}));
     (refreshAccessToken as jest.Mock).mockResolvedValue("new-token");

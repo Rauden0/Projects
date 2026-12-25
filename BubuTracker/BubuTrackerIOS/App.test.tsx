@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
 import App from "./App";
 
@@ -76,10 +76,23 @@ describe("App routing", () => {
 
   it("falls back to login when the stored session is stale and getMe fails", async () => {
     (isLoggedIn as jest.Mock).mockResolvedValue(true);
-    (api.getMe as jest.Mock).mockRejectedValue(new Error("401"));
+    (api.getMe as jest.Mock).mockRejectedValue({ status: 401 });
 
     render(<App />);
 
     await waitFor(() => expect(screen.getByTestId("screen-login")).toBeTruthy());
+  });
+
+  it("offers a retry instead of the login screen when the server cannot be reached", async () => {
+    (isLoggedIn as jest.Mock).mockResolvedValue(true);
+    (api.getMe as jest.Mock)
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({ id: "u1", email: "a@b.com", firstName: "Bubu", lastName: "" });
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByTestId("retry")).toBeTruthy());
+    fireEvent.press(screen.getByTestId("retry"));
+    await waitFor(() => expect(screen.getByTestId("screen-map")).toBeTruthy());
   });
 });
