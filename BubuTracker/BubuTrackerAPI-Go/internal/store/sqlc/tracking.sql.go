@@ -11,38 +11,58 @@ import (
 	"github.com/google/uuid"
 )
 
-const acceptTracking = `-- name: AcceptTracking :execrows
-UPDATE user_tracking
-SET status = 'accepted'
-WHERE tracker_id = $1 AND tracked_user_id = $2 AND status = 'pending'
+const acceptTrackingRequest = `-- name: AcceptTrackingRequest :execrows
+WITH request AS (
+    DELETE FROM tracking_requests r
+    WHERE r.tracker_id = $2
+      AND r.tracker_id <> $1
+      AND r.email = (SELECT email FROM users WHERE id = $1)
+    RETURNING r.tracker_id
+)
+INSERT INTO user_tracking (tracker_id, tracked_user_id)
+SELECT request.tracker_id, $1 FROM request
+ON CONFLICT (tracker_id, tracked_user_id) DO UPDATE SET created_at = user_tracking.created_at
 `
 
-type AcceptTrackingParams struct {
-	TrackerID     uuid.UUID `json:"tracker_id"`
+type AcceptTrackingRequestParams struct {
 	TrackedUserID uuid.UUID `json:"tracked_user_id"`
+	TrackerID     uuid.UUID `json:"tracker_id"`
 }
 
-// Only pending→accepted; 0 rows means no such pending request.
-func (q *Queries) AcceptTracking(ctx context.Context, arg AcceptTrackingParams) (int64, error) {
-	result, err := q.db.Exec(ctx, acceptTracking, arg.TrackerID, arg.TrackedUserID)
+// Turns the request into an accepted edge; 0 rows means no such pending request.
+func (q *Queries) AcceptTrackingRequest(ctx context.Context, arg AcceptTrackingRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, acceptTrackingRequest, arg.TrackedUserID, arg.TrackerID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const addTracking = `-- name: AddTracking :exec
-INSERT INTO user_tracking (tracker_id, tracked_user_id, status)
-VALUES ($1, $2, 'pending')
+const addTrackingRequest = `-- name: AddTrackingRequest :exec
+INSERT INTO tracking_requests (tracker_id, email) VALUES ($1, $2)
 `
 
-type AddTrackingParams struct {
-	TrackerID     uuid.UUID `json:"tracker_id"`
-	TrackedUserID uuid.UUID `json:"tracked_user_id"`
+type AddTrackingRequestParams struct {
+	TrackerID uuid.UUID `json:"tracker_id"`
+	Email     string    `json:"email"`
 }
 
-func (q *Queries) AddTracking(ctx context.Context, arg AddTrackingParams) error {
-	_, err := q.db.Exec(ctx, addTracking, arg.TrackerID, arg.TrackedUserID)
+func (q *Queries) AddTrackingRequest(ctx context.Context, arg AddTrackingRequestParams) error {
+	_, err := q.db.Exec(ctx, addTrackingRequest, arg.TrackerID, arg.Email)
+	return err
+}
+
+const cancelTrackingRequest = `-- name: CancelTrackingRequest :exec
+DELETE FROM tracking_requests WHERE tracker_id = $1 AND id = $2
+`
+
+type CancelTrackingRequestParams struct {
+	TrackerID uuid.UUID `json:"tracker_id"`
+	ID        uuid.UUID `json:"id"`
+}
+
+func (q *Queries) CancelTrackingRequest(ctx context.Context, arg CancelTrackingRequestParams) error {
+	_, err := q.db.Exec(ctx, cancelTrackingRequest, arg.TrackerID, arg.ID)
 	return err
 }
 
@@ -50,7 +70,7 @@ const getFollowers = `-- name: GetFollowers :many
 SELECT u.id, u.auth0_subject_id, u.email, u.first_name, u.last_name, u.created_at, u.marker_color
 FROM user_tracking t
 JOIN users u ON u.id = t.tracker_id
-WHERE t.tracked_user_id = $1 AND t.status = 'accepted'
+WHERE t.tracked_user_id = $1
 ORDER BY u.email
 `
 
@@ -84,14 +104,15 @@ func (q *Queries) GetFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]
 
 const getIncomingTrackingRequests = `-- name: GetIncomingTrackingRequests :many
 SELECT u.id, u.auth0_subject_id, u.email, u.first_name, u.last_name, u.created_at, u.marker_color
-FROM user_tracking t
-JOIN users u ON u.id = t.tracker_id
-WHERE t.tracked_user_id = $1 AND t.status = 'pending'
+FROM users me
+JOIN tracking_requests r ON r.email = me.email
+JOIN users u ON u.id = r.tracker_id
+WHERE me.id = $1 AND u.id <> me.id
 ORDER BY u.email
 `
 
-func (q *Queries) GetIncomingTrackingRequests(ctx context.Context, trackedUserID uuid.UUID) ([]User, error) {
-	rows, err := q.db.Query(ctx, getIncomingTrackingRequests, trackedUserID)
+func (q *Queries) GetIncomingTrackingRequests(ctx context.Context, id uuid.UUID) ([]User, error) {
+	rows, err := q.db.Query(ctx, getIncomingTrackingRequests, id)
 	if err != nil {
 		return nil, err
 	}
@@ -119,31 +140,24 @@ func (q *Queries) GetIncomingTrackingRequests(ctx context.Context, trackedUserID
 }
 
 const getOutgoingTrackingRequests = `-- name: GetOutgoingTrackingRequests :many
-SELECT u.id, u.auth0_subject_id, u.email, u.first_name, u.last_name, u.created_at, u.marker_color
-FROM user_tracking t
-JOIN users u ON u.id = t.tracked_user_id
-WHERE t.tracker_id = $1 AND t.status = 'pending'
-ORDER BY u.email
+SELECT id, tracker_id, email, created_at FROM tracking_requests WHERE tracker_id = $1 ORDER BY email
 `
 
-// Profile only; no locations join (consent not granted yet).
-func (q *Queries) GetOutgoingTrackingRequests(ctx context.Context, trackerID uuid.UUID) ([]User, error) {
+// No users join: whether the email has an account must not show.
+func (q *Queries) GetOutgoingTrackingRequests(ctx context.Context, trackerID uuid.UUID) ([]TrackingRequest, error) {
 	rows, err := q.db.Query(ctx, getOutgoingTrackingRequests, trackerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []User{}
+	items := []TrackingRequest{}
 	for rows.Next() {
-		var i User
+		var i TrackingRequest
 		if err := rows.Scan(
 			&i.ID,
-			&i.Auth0SubjectID,
+			&i.TrackerID,
 			&i.Email,
-			&i.FirstName,
-			&i.LastName,
 			&i.CreatedAt,
-			&i.MarkerColor,
 		); err != nil {
 			return nil, err
 		}
@@ -159,7 +173,7 @@ const getTrackedUsers = `-- name: GetTrackedUsers :many
 SELECT u.id, u.auth0_subject_id, u.email, u.first_name, u.last_name, u.created_at, u.marker_color
 FROM user_tracking t
 JOIN users u ON u.id = t.tracked_user_id
-WHERE t.tracker_id = $1 AND t.status = 'accepted'
+WHERE t.tracker_id = $1
 ORDER BY u.email
 `
 
@@ -191,25 +205,41 @@ func (q *Queries) GetTrackedUsers(ctx context.Context, trackerID uuid.UUID) ([]U
 	return items, nil
 }
 
-const getTracking = `-- name: GetTracking :one
-SELECT tracker_id, tracked_user_id, created_at, status FROM user_tracking WHERE tracker_id = $1 AND tracked_user_id = $2
+const isTrackingEmail = `-- name: IsTrackingEmail :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_tracking t
+    JOIN users u ON u.id = t.tracked_user_id
+    WHERE t.tracker_id = $1 AND u.email = $2
+)
 `
 
-type GetTrackingParams struct {
+type IsTrackingEmailParams struct {
+	TrackerID uuid.UUID `json:"tracker_id"`
+	Email     string    `json:"email"`
+}
+
+func (q *Queries) IsTrackingEmail(ctx context.Context, arg IsTrackingEmailParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isTrackingEmail, arg.TrackerID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const rejectTrackingRequest = `-- name: RejectTrackingRequest :exec
+DELETE FROM tracking_requests
+WHERE tracker_id = $1
+  AND email = (SELECT u.email FROM users u WHERE u.id = $2)
+`
+
+type RejectTrackingRequestParams struct {
 	TrackerID     uuid.UUID `json:"tracker_id"`
 	TrackedUserID uuid.UUID `json:"tracked_user_id"`
 }
 
-func (q *Queries) GetTracking(ctx context.Context, arg GetTrackingParams) (UserTracking, error) {
-	row := q.db.QueryRow(ctx, getTracking, arg.TrackerID, arg.TrackedUserID)
-	var i UserTracking
-	err := row.Scan(
-		&i.TrackerID,
-		&i.TrackedUserID,
-		&i.CreatedAt,
-		&i.Status,
-	)
-	return i, err
+func (q *Queries) RejectTrackingRequest(ctx context.Context, arg RejectTrackingRequestParams) error {
+	_, err := q.db.Exec(ctx, rejectTrackingRequest, arg.TrackerID, arg.TrackedUserID)
+	return err
 }
 
 const removeTracking = `-- name: RemoveTracking :exec

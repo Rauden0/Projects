@@ -18,9 +18,10 @@ import (
 // PATCH/DELETE landing on replica A won't invalidate replica B's copy - would
 // need a shared store (Redis) or a short-enough TTL to make that acceptable.
 type userCache struct {
-	mu      sync.Mutex
-	entries map[string]userCacheEntry
-	ttl     time.Duration
+	mu        sync.Mutex
+	entries   map[string]userCacheEntry
+	ttl       time.Duration
+	nextSweep time.Time
 }
 
 type userCacheEntry struct {
@@ -45,6 +46,15 @@ func (c *userCache) get(subjectID string, now time.Time) (domain.User, bool) {
 func (c *userCache) set(subjectID string, user domain.User, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Entries of people who stopped using the app would otherwise stay forever.
+	if now.After(c.nextSweep) {
+		for id, entry := range c.entries {
+			if now.After(entry.expiresAt) {
+				delete(c.entries, id)
+			}
+		}
+		c.nextSweep = now.Add(c.ttl)
+	}
 	c.entries[subjectID] = userCacheEntry{user: user, expiresAt: now.Add(c.ttl)}
 }
 

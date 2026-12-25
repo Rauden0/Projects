@@ -4,9 +4,6 @@ SELECT * FROM users WHERE id = $1;
 -- name: GetUserByAuth0SubjectID :one
 SELECT * FROM users WHERE auth0_subject_id = $1;
 
--- name: GetUserByEmail :one
-SELECT * FROM users WHERE email = $1;
-
 -- name: UpsertUserByAuth0Subject :one
 -- Names only applied on INSERT so Auth0 never overwrites an edited profile.
 INSERT INTO users (auth0_subject_id, email, first_name, last_name)

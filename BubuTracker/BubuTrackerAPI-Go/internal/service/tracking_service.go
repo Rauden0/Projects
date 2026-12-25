@@ -2,13 +2,16 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net/mail"
 
 	"github.com/google/uuid"
 
 	"github.com/Rauden0/bubutracker-api/internal/domain"
 )
+
+// Longest address SMTP can deliver to (RFC 5321).
+const maxEmailLength = 254
 
 type TrackingService struct {
 	users    UserRepository
@@ -27,46 +30,37 @@ func (s *TrackingService) ListIncomingRequests(ctx context.Context, trackedUserI
 	return s.tracking.GetIncomingRequests(ctx, trackedUserID)
 }
 
-func (s *TrackingService) ListOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error) {
-	requests, err := s.tracking.GetOutgoingRequests(ctx, trackerID)
-	if err != nil {
-		return nil, err
-	}
-	// The tracker knows the email they typed; whose it is stays private until
-	// that person accepts.
-	for i := range requests {
-		requests[i].FirstName = ""
-		requests[i].LastName = ""
-	}
-	return requests, nil
+func (s *TrackingService) ListOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.TrackingRequest, error) {
+	return s.tracking.GetOutgoingRequests(ctx, trackerID)
 }
 
 func (s *TrackingService) ListFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error) {
 	return s.tracking.GetFollowers(ctx, trackedUserID)
 }
 
+// AddTracking stores a request for the email. It never looks up whether the
+// email has an account: any difference the caller could see would let them find
+// out which emails are registered. The request shows up for that person once
+// they sign in with the email.
 func (s *TrackingService) AddTracking(ctx context.Context, trackerID uuid.UUID, email string) error {
 	email = normalizeEmail(email)
 	if email == "" {
 		return fmt.Errorf("%w: email is required", domain.ErrInvalidArgument)
 	}
-
-	tracked, err := s.users.GetByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			// Silently no-op instead of surfacing not-found: an HTTP-visible
-			// difference between "no such account" and "request sent" would let
-			// a caller enumerate registered emails by probing this endpoint.
-			return nil
-		}
-		return err
+	if !isEmail(email) {
+		return fmt.Errorf("%w: email is not valid", domain.ErrInvalidArgument)
 	}
 
-	if tracked.ID == trackerID {
+	tracker, err := s.users.GetByID(ctx, trackerID)
+	if err != nil {
+		return err
+	}
+	if tracker.Email == email {
 		return domain.ErrSelfTracking
 	}
 
-	alreadyTracking, err := s.tracking.Get(ctx, trackerID, tracked.ID)
+	// Only true once that person has accepted, so it gives nothing away.
+	alreadyTracking, err := s.tracking.IsTrackingEmail(ctx, trackerID, email)
 	if err != nil {
 		return err
 	}
@@ -74,13 +68,34 @@ func (s *TrackingService) AddTracking(ctx context.Context, trackerID uuid.UUID, 
 		return domain.ErrAlreadyExists
 	}
 
-	return s.tracking.Add(ctx, trackerID, tracked.ID)
+	return s.tracking.AddRequest(ctx, trackerID, email)
 }
 
 func (s *TrackingService) AcceptTracking(ctx context.Context, trackedUserID, trackerID uuid.UUID) error {
 	return s.tracking.Accept(ctx, trackerID, trackedUserID)
 }
 
-func (s *TrackingService) RemoveTracking(ctx context.Context, trackerID, trackedUserID uuid.UUID) error {
+// RemoveTracking takes the ID of a tracked user or of a pending request, as
+// listed by ListTracked and ListOutgoingRequests.
+func (s *TrackingService) RemoveTracking(ctx context.Context, trackerID, id uuid.UUID) error {
+	if err := s.tracking.CancelRequest(ctx, trackerID, id); err != nil {
+		return err
+	}
+	return s.tracking.Remove(ctx, trackerID, id)
+}
+
+// RemoveFollower rejects a pending request or revokes an accepted follower.
+func (s *TrackingService) RemoveFollower(ctx context.Context, trackedUserID, trackerID uuid.UUID) error {
+	if err := s.tracking.RejectRequest(ctx, trackerID, trackedUserID); err != nil {
+		return err
+	}
 	return s.tracking.Remove(ctx, trackerID, trackedUserID)
+}
+
+func isEmail(email string) bool {
+	if len(email) > maxEmailLength {
+		return false
+	}
+	parsed, err := mail.ParseAddress(email)
+	return err == nil && parsed.Address == email
 }

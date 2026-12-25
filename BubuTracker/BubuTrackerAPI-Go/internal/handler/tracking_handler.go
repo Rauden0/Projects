@@ -12,6 +12,9 @@ import (
 	"github.com/Rauden0/bubutracker-api/internal/httpserver"
 )
 
+// Mirrors the default of users.marker_color (db/migrations/000004).
+const defaultMarkerColor = "#FF9800"
+
 type addTrackingRequest struct {
 	Email string `json:"email"`
 }
@@ -19,11 +22,12 @@ type addTrackingRequest struct {
 type TrackingService interface {
 	ListTracked(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error)
 	ListIncomingRequests(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error)
-	ListOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error)
+	ListOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.TrackingRequest, error)
 	ListFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error)
 	AddTracking(ctx context.Context, trackerID uuid.UUID, email string) error
 	AcceptTracking(ctx context.Context, trackedUserID, trackerID uuid.UUID) error
-	RemoveTracking(ctx context.Context, trackerID, trackedUserID uuid.UUID) error
+	RemoveTracking(ctx context.Context, trackerID, id uuid.UUID) error
+	RemoveFollower(ctx context.Context, trackedUserID, trackerID uuid.UUID) error
 }
 
 type TrackingHandler struct {
@@ -67,7 +71,17 @@ func (h *TrackingHandler) Outgoing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeUserList(w, requests)
+	// Same shape as a profile, which is what the apps show in the list.
+	resp := make([]userProfileResponse, len(requests))
+	for i, request := range requests {
+		resp[i] = userProfileResponse{
+			ID:          request.ID,
+			Email:       request.Email,
+			MarkerColor: defaultMarkerColor,
+			CreatedAt:   request.CreatedAt,
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, resp)
 }
 
 func (h *TrackingHandler) Followers(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +164,7 @@ func (h *TrackingHandler) RemoveFollower(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := h.tracking.RemoveTracking(r.Context(), trackerID, user.ID); err != nil {
+	if err := h.tracking.RemoveFollower(r.Context(), user.ID, trackerID); err != nil {
 		httpserver.WriteError(w, err)
 		return
 	}

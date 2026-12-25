@@ -124,8 +124,13 @@ func TestUserRepository_Delete_CascadesToLocationAndTrackingEdges(t *testing.T) 
 
 	_, err = locationRepo.Upsert(ctx, alice.ID, 1.0, 2.0)
 	require.NoError(t, err)
-	require.NoError(t, trackingRepo.Add(ctx, alice.ID, bob.ID)) // alice tracks bob (pending)
-	require.NoError(t, trackingRepo.Add(ctx, bob.ID, alice.ID)) // bob tracks alice (pending)
+	carol, err := repo.UpsertByAuth0Subject(ctx, "auth0|carol", "carol@example.com", "Carol", "C")
+	require.NoError(t, err)
+	require.NoError(t, trackingRepo.AddRequest(ctx, alice.ID, bob.Email))
+	require.NoError(t, trackingRepo.Accept(ctx, alice.ID, bob.ID))
+	require.NoError(t, trackingRepo.AddRequest(ctx, bob.ID, alice.Email))
+	require.NoError(t, trackingRepo.Accept(ctx, bob.ID, alice.ID))
+	require.NoError(t, trackingRepo.AddRequest(ctx, alice.ID, carol.Email))
 
 	err = repo.Delete(ctx, alice.ID)
 	require.NoError(t, err, "delete must succeed despite existing location + tracking edges in both directions")
@@ -133,9 +138,15 @@ func TestUserRepository_Delete_CascadesToLocationAndTrackingEdges(t *testing.T) 
 	_, err = repo.GetByID(ctx, alice.ID)
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 
-	tracked, err := trackingRepo.GetOutgoingRequests(ctx, bob.ID)
+	tracked, err := trackingRepo.GetTrackedUsers(ctx, bob.ID)
 	require.NoError(t, err)
-	assert.Empty(t, tracked, "bob's pending request to alice must be gone, not orphaned")
+	assert.Empty(t, tracked)
+	followers, err := trackingRepo.GetFollowers(ctx, bob.ID)
+	require.NoError(t, err)
+	assert.Empty(t, followers)
+	incoming, err := trackingRepo.GetIncomingRequests(ctx, carol.ID)
+	require.NoError(t, err)
+	assert.Empty(t, incoming, "a request must not outlive the account that sent it")
 }
 
 func TestUserRepository_Delete_NotFoundForUnknownID(t *testing.T) {
@@ -144,20 +155,5 @@ func TestUserRepository_Delete_NotFoundForUnknownID(t *testing.T) {
 
 	err := repo.Delete(context.Background(), uuid.New())
 
-	assert.ErrorIs(t, err, domain.ErrNotFound)
-}
-
-func TestUserRepository_GetByEmail_IsCaseSensitiveAtStorageLayer(t *testing.T) {
-	_, queries := setupDB(t)
-	repo := store.NewUserRepository(queries)
-	ctx := context.Background()
-
-	_, err := repo.UpsertByAuth0Subject(ctx, "auth0|1", "dave@example.com", "Dave", "X")
-	require.NoError(t, err)
-
-	_, err = repo.GetByEmail(ctx, "dave@example.com")
-	require.NoError(t, err)
-
-	_, err = repo.GetByEmail(ctx, "Dave@Example.com")
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 }

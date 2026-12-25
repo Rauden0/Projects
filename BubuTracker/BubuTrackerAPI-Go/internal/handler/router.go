@@ -60,9 +60,9 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/locations/tracked", locationHandler.Tracked)
 
 		r.Get("/tracking", trackingHandler.List)
-		// AddTracking silently no-ops for an unknown email (see tracking_service.go)
-		// so this always returns 201, never a 404 that would enable email
-		// enumeration; the rate limit remains as a second line of defense.
+		// Answers the same whether or not the email has an account (see
+		// tracking_service.go); the rate limit keeps one user from flooding
+		// others with requests.
 		r.With(httpserver.RateLimit(10, time.Minute, currentUserRateLimitKey)).
 			Post("/tracking", trackingHandler.Add)
 		r.Delete("/tracking/{trackedUserID}", trackingHandler.Remove)

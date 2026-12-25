@@ -11,7 +11,6 @@ import (
 type UserRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.User, error)
 	GetByAuth0SubjectID(ctx context.Context, subjectID string) (domain.User, error)
-	GetByEmail(ctx context.Context, email string) (domain.User, error)
 	UpsertByAuth0Subject(ctx context.Context, subjectID, email, firstName, lastName string) (domain.User, error)
 	UpdateProfile(ctx context.Context, id uuid.UUID, firstName, lastName, markerColor *string) (domain.User, error)
 	Delete(ctx context.Context, id uuid.UUID) error
@@ -23,12 +22,14 @@ type LocationRepository interface {
 }
 
 type TrackingRepository interface {
-	Get(ctx context.Context, trackerID, trackedUserID uuid.UUID) (bool, error)
+	IsTrackingEmail(ctx context.Context, trackerID uuid.UUID, email string) (bool, error)
 	GetTrackedUsers(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error)
 	GetIncomingRequests(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error)
-	GetOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error)
+	GetOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.TrackingRequest, error)
 	GetFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error)
-	Add(ctx context.Context, trackerID, trackedUserID uuid.UUID) error
+	AddRequest(ctx context.Context, trackerID uuid.UUID, email string) error
 	Accept(ctx context.Context, trackerID, trackedUserID uuid.UUID) error
 	Remove(ctx context.Context, trackerID, trackedUserID uuid.UUID) error
+	CancelRequest(ctx context.Context, trackerID, requestID uuid.UUID) error
+	RejectRequest(ctx context.Context, trackerID, trackedUserID uuid.UUID) error
 }

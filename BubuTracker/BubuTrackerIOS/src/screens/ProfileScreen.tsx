@@ -63,6 +63,9 @@ export default function ProfileScreen({ requireName, onSaved, onBack, onAccountD
         setProfile(profile);
         applyProfile(profile);
       })
+      .catch((error) =>
+        showMessage(apiErrorMessage(error, "Couldn't load your profile. Please try again."))
+      )
       .finally(() => setLoading(false));
   }, []);
 

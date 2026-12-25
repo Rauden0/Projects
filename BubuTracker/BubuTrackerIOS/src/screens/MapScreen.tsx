@@ -42,6 +42,7 @@ type DialogState = {
 
 export default function MapScreen({ onLogout, onOpenProfile }: Props) {
   const mapRef = useRef<MapView | null>(null);
+  const placeLookupRef = useRef(0);
   const lastUploadedRef = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const [myProfile, setMyProfile] = useState<UserProfile | null>(null);
   const [myPosition, setMyPosition] = useState<Location.LocationObjectCoords | null>(null);
@@ -202,6 +203,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
   };
 
   const openPersonDetail = async (location: TrackedLocation) => {
+    const lookup = ++placeLookupRef.current;
     setSelectedPerson(location);
     setLocationName(null);
     if (location.updatedAt == null || location.latitude == null || location.longitude == null) {
@@ -210,6 +212,8 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
     }
     setLocationName("Locating…");
     const placeName = await reverseGeocode(location.latitude, location.longitude);
+    // Somebody else was opened in the meantime.
+    if (lookup !== placeLookupRef.current) return;
     setLocationName(placeName ?? "Unknown location");
   };
 
@@ -426,7 +430,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
 
       <Modal visible={selectedPending !== null} animationType="slide" transparent onRequestClose={() => setSelectedPending(null)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setSelectedPending(null)}>
-          <View style={styles.detailSheet}>
+          <View style={styles.detailSheet} onStartShouldSetResponder={() => true}>
             {selectedPending && (
               <>
                 <View style={styles.detailHeader}>
@@ -482,7 +486,7 @@ export default function MapScreen({ onLogout, onOpenProfile }: Props) {
 
       <Modal visible={selectedPerson !== null} animationType="slide" transparent onRequestClose={() => setSelectedPerson(null)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setSelectedPerson(null)}>
-          <View style={styles.detailSheet}>
+          <View style={styles.detailSheet} onStartShouldSetResponder={() => true}>
             {selectedPerson && (
               <>
                 <View style={styles.detailHeader}>

@@ -3,8 +3,10 @@ export const AUTH0_DOMAIN = "dev-i3qd8o60wg0vqltj.us.auth0.com";
 export const AUTH0_CLIENT_ID = "shs1RoeMcENPWWMpcHbp1Ha9uZbBOXNf";
 export const AUTH0_AUDIENCE = "https://api.bubutracker";
 
-// EDIT: LAN IP or ngrok URL — Expo Go cannot use localhost/adb reverse.
-export const API_BASE_URL = "http://192.168.0.209:8080/api/v1";
+// Set EXPO_PUBLIC_API_BASE_URL (for example in .env.local) to the LAN IP or ngrok URL of
+// the API — Expo Go cannot use localhost/adb reverse.
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://192.168.0.209:8080/api/v1";
 
 export const MARKER_COLORS = [
   "#FF9800",

@@ -46,14 +46,6 @@ func (f *fakeUserRepo) GetByAuth0SubjectID(_ context.Context, subjectID string) 
 	return f.byID[id], nil
 }
 
-func (f *fakeUserRepo) GetByEmail(_ context.Context, email string) (domain.User, error) {
-	id, ok := f.byEmail[email]
-	if !ok {
-		return domain.User{}, domain.ErrNotFound
-	}
-	return f.byID[id], nil
-}
-
 // Mirrors ON CONFLICT (auth0_subject_id) + users.email UNIQUE → ErrEmailConflict.
 func (f *fakeUserRepo) UpsertByAuth0Subject(_ context.Context, subjectID, email, firstName, lastName string) (domain.User, error) {
 	if id, ok := f.bySubject[subjectID]; ok {
@@ -139,25 +131,33 @@ type trackingKey struct {
 	tracker, tracked uuid.UUID
 }
 
+// Mirrors migration 000006: requests are kept by email, edges are accepted ones.
 type fakeTrackingRepo struct {
-	edges map[trackingKey]string
-	users map[uuid.UUID]domain.User
+	users    *fakeUserRepo
+	edges    map[trackingKey]bool
+	requests map[uuid.UUID]domain.TrackingRequest
+	senders  map[uuid.UUID]uuid.UUID
 }
 
-func newFakeTrackingRepo() *fakeTrackingRepo {
-	return &fakeTrackingRepo{edges: map[trackingKey]string{}, users: map[uuid.UUID]domain.User{}}
+func newFakeTrackingRepo(users *fakeUserRepo) *fakeTrackingRepo {
+	return &fakeTrackingRepo{
+		users:    users,
+		edges:    map[trackingKey]bool{},
+		requests: map[uuid.UUID]domain.TrackingRequest{},
+		senders:  map[uuid.UUID]uuid.UUID{},
+	}
 }
 
-func (f *fakeTrackingRepo) Get(_ context.Context, trackerID, trackedUserID uuid.UUID) (bool, error) {
-	_, ok := f.edges[trackingKey{trackerID, trackedUserID}]
-	return ok, nil
+func (f *fakeTrackingRepo) IsTrackingEmail(_ context.Context, trackerID uuid.UUID, email string) (bool, error) {
+	id, ok := f.users.byEmail[email]
+	return ok && f.edges[trackingKey{trackerID, id}], nil
 }
 
 func (f *fakeTrackingRepo) GetTrackedUsers(_ context.Context, trackerID uuid.UUID) ([]domain.User, error) {
 	var result []domain.User
-	for k, status := range f.edges {
-		if k.tracker == trackerID && status == "accepted" {
-			result = append(result, f.users[k.tracked])
+	for k := range f.edges {
+		if k.tracker == trackerID {
+			result = append(result, f.users.byID[k.tracked])
 		}
 	}
 	return result, nil
@@ -165,19 +165,19 @@ func (f *fakeTrackingRepo) GetTrackedUsers(_ context.Context, trackerID uuid.UUI
 
 func (f *fakeTrackingRepo) GetIncomingRequests(_ context.Context, trackedUserID uuid.UUID) ([]domain.User, error) {
 	var result []domain.User
-	for k, status := range f.edges {
-		if k.tracked == trackedUserID && status == "pending" {
-			result = append(result, f.users[k.tracker])
+	for id, request := range f.requests {
+		if request.Email == f.users.byID[trackedUserID].Email {
+			result = append(result, f.users.byID[f.senders[id]])
 		}
 	}
 	return result, nil
 }
 
-func (f *fakeTrackingRepo) GetOutgoingRequests(_ context.Context, trackerID uuid.UUID) ([]domain.User, error) {
-	var result []domain.User
-	for k, status := range f.edges {
-		if k.tracker == trackerID && status == "pending" {
-			result = append(result, f.users[k.tracked])
+func (f *fakeTrackingRepo) GetOutgoingRequests(_ context.Context, trackerID uuid.UUID) ([]domain.TrackingRequest, error) {
+	var result []domain.TrackingRequest
+	for id, request := range f.requests {
+		if f.senders[id] == trackerID {
+			result = append(result, request)
 		}
 	}
 	return result, nil
@@ -185,29 +185,58 @@ func (f *fakeTrackingRepo) GetOutgoingRequests(_ context.Context, trackerID uuid
 
 func (f *fakeTrackingRepo) GetFollowers(_ context.Context, trackedUserID uuid.UUID) ([]domain.User, error) {
 	var result []domain.User
-	for k, status := range f.edges {
-		if k.tracked == trackedUserID && status == "accepted" {
-			result = append(result, f.users[k.tracker])
+	for k := range f.edges {
+		if k.tracked == trackedUserID {
+			result = append(result, f.users.byID[k.tracker])
 		}
 	}
 	return result, nil
 }
 
-func (f *fakeTrackingRepo) Add(_ context.Context, trackerID, trackedUserID uuid.UUID) error {
-	f.edges[trackingKey{trackerID, trackedUserID}] = "pending"
+func (f *fakeTrackingRepo) find(trackerID uuid.UUID, email string) (uuid.UUID, bool) {
+	for id, request := range f.requests {
+		if f.senders[id] == trackerID && request.Email == email {
+			return id, true
+		}
+	}
+	return uuid.Nil, false
+}
+
+func (f *fakeTrackingRepo) AddRequest(_ context.Context, trackerID uuid.UUID, email string) error {
+	if _, exists := f.find(trackerID, email); exists {
+		return domain.ErrAlreadyExists
+	}
+	id := uuid.New()
+	f.requests[id] = domain.TrackingRequest{ID: id, Email: email}
+	f.senders[id] = trackerID
 	return nil
 }
 
 func (f *fakeTrackingRepo) Accept(_ context.Context, trackerID, trackedUserID uuid.UUID) error {
-	key := trackingKey{trackerID, trackedUserID}
-	if f.edges[key] != "pending" {
+	id, ok := f.find(trackerID, f.users.byID[trackedUserID].Email)
+	if !ok {
 		return domain.ErrNotFound
 	}
-	f.edges[key] = "accepted"
+	delete(f.requests, id)
+	f.edges[trackingKey{trackerID, trackedUserID}] = true
 	return nil
 }
 
 func (f *fakeTrackingRepo) Remove(_ context.Context, trackerID, trackedUserID uuid.UUID) error {
 	delete(f.edges, trackingKey{trackerID, trackedUserID})
+	return nil
+}
+
+func (f *fakeTrackingRepo) CancelRequest(_ context.Context, trackerID, requestID uuid.UUID) error {
+	if f.senders[requestID] == trackerID {
+		delete(f.requests, requestID)
+	}
+	return nil
+}
+
+func (f *fakeTrackingRepo) RejectRequest(_ context.Context, trackerID, trackedUserID uuid.UUID) error {
+	if id, ok := f.find(trackerID, f.users.byID[trackedUserID].Email); ok {
+		delete(f.requests, id)
+	}
 	return nil
 }

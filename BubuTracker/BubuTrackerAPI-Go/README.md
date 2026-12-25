@@ -44,7 +44,7 @@ All routes except `/healthz` and `/readyz` require `Authorization: Bearer <Auth0
 | GET    | /api/v1/tracking           | List the users I track (accepted only)    |
 | POST   | /api/v1/tracking           | Request to track a user by email (rate limited: 10/min/user) |
 | DELETE | /api/v1/tracking/{userID}  | Cancel my request, or stop tracking a user |
-| GET    | /api/v1/tracking/outgoing  | Pending requests I sent (profile only, no location) |
+| GET    | /api/v1/tracking/outgoing  | Pending requests I sent (the emails I typed) |
 | GET    | /api/v1/tracking/requests  | Pending requests from others to track me  |
 | POST   | /api/v1/tracking/requests/{trackerID}/accept | Accept a pending request      |
 | GET    | /api/v1/tracking/followers | Users currently tracking me, with consent |
@@ -117,13 +117,14 @@ container.
   single `bubutracker` role both owns the schema (for local `cmd/migrate`
   convenience) and serves the app; in production, run migrations with a
   privileged role and point the running API at a separate role scoped to
-  `SELECT/INSERT/UPDATE/DELETE` on `users`, `locations`, `user_tracking`
-  only — no `CREATE`/`ALTER`/`DROP`.
+  `SELECT/INSERT/UPDATE/DELETE` on `users`, `locations`, `user_tracking`,
+  `tracking_requests` only — no `CREATE`/`ALTER`/`DROP`.
 - **Dependencies are scanned with [`govulncheck`](https://go.dev/blog/vuln)**,
   not just `go.sum`-pinned and forgotten; run it before upgrading dependencies
   and periodically otherwise, since new CVEs get published against versions
   already in `go.sum`.
-- `POST /api/v1/tracking` is rate limited per user (see the API table above)
-  specifically because its 404-vs-201/409 responses are otherwise an email
-  enumeration oracle — the "add by email" UX and that leak are inherent to
-  each other, so throttling is the mitigation, not eliminating the signal.
+- A tracking request is stored by the email its sender typed
+  (`tracking_requests`), with or without an account behind it, so neither
+  `POST /api/v1/tracking` nor the list of sent requests tells the sender which
+  emails are registered. Someone who signs in later finds the request waiting.
+  The endpoint is also rate limited per user (see the API table above).

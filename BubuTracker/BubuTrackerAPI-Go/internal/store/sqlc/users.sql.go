@@ -43,25 +43,6 @@ func (q *Queries) GetUserByAuth0SubjectID(ctx context.Context, auth0SubjectID st
 	return i, err
 }
 
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, auth0_subject_id, email, first_name, last_name, created_at, marker_color FROM users WHERE email = $1
-`
-
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, email)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Auth0SubjectID,
-		&i.Email,
-		&i.FirstName,
-		&i.LastName,
-		&i.CreatedAt,
-		&i.MarkerColor,
-	)
-	return i, err
-}
-
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, auth0_subject_id, email, first_name, last_name, created_at, marker_color FROM users WHERE id = $1
 `

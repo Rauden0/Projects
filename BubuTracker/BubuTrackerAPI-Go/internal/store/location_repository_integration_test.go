@@ -66,8 +66,8 @@ func TestLocationRepository_GetTrackedLocations_IncludesUsersWithoutLocation(t *
 	_, err = locations.Upsert(ctx, hasLoc.ID, 50.1, 14.4)
 	require.NoError(t, err)
 
-	require.NoError(t, tracking.Add(ctx, tracker.ID, hasLoc.ID))
-	require.NoError(t, tracking.Add(ctx, tracker.ID, noLoc.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, hasLoc.Email))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, noLoc.Email))
 	require.NoError(t, tracking.Accept(ctx, tracker.ID, hasLoc.ID))
 	require.NoError(t, tracking.Accept(ctx, tracker.ID, noLoc.ID))
 
@@ -102,7 +102,7 @@ func TestLocationRepository_GetTrackedLocations_ExcludesPendingRequests(t *testi
 
 	_, err = locations.Upsert(ctx, target.ID, 50.1, 14.4)
 	require.NoError(t, err)
-	require.NoError(t, tracking.Add(ctx, tracker.ID, target.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
 
 	result, err := locations.GetTrackedLocations(ctx, tracker.ID)
 	require.NoError(t, err)

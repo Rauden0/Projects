@@ -16,6 +16,14 @@ type User struct {
 	CreatedAt      time.Time
 }
 
+// TrackingRequest is a pending request as its sender sees it: the email they
+// typed, with no hint whether it belongs to an account.
+type TrackingRequest struct {
+	ID        uuid.UUID
+	Email     string
+	CreatedAt time.Time
+}
+
 type Location struct {
 	UserID    uuid.UUID
 	Latitude  float64

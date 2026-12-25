@@ -222,7 +222,8 @@ class MapsActivity : AppCompatActivity() {
                     call: Call<List<TrackedLocationDto>>,
                     response: Response<List<TrackedLocationDto>>
                 ) {
-                    if (!response.isSuccessful) {
+                    // A late answer must not refill the cache that logout has just cleared.
+                    if (!response.isSuccessful || isFinishing || isDestroyed) {
                         return
                     }
                     val locations = response.body() ?: return
@@ -562,7 +563,7 @@ class MapsActivity : AppCompatActivity() {
         reloadPending()
 
         pendingList.setOnItemClickListener { _, _, position, _ ->
-            showPendingPersonSheet(pendingPeople[position])
+            showPendingPersonSheet(pendingPeople[position], onCancelled = { reloadPending() })
         }
 
         val dialog = MaterialAlertDialogBuilder(this)
@@ -628,6 +629,9 @@ class MapsActivity : AppCompatActivity() {
                 call: Call<List<UserProfileDto>>,
                 response: Response<List<UserProfileDto>>
             ) {
+                if (isFinishing || isDestroyed) {
+                    return
+                }
                 if (!response.isSuccessful) {
                     showActionFailedToast(response.code())
                     return
@@ -716,6 +720,9 @@ class MapsActivity : AppCompatActivity() {
                 call: Call<List<UserProfileDto>>,
                 response: Response<List<UserProfileDto>>
             ) {
+                if (isFinishing || isDestroyed) {
+                    return
+                }
                 if (!response.isSuccessful) {
                     showActionFailedToast(response.code())
                     return
@@ -834,7 +841,7 @@ class MapsActivity : AppCompatActivity() {
         trackedPeopleList.addView(item)
     }
 
-    private fun showPendingPersonSheet(person: UserProfileDto) {
+    private fun showPendingPersonSheet(person: UserProfileDto, onCancelled: () -> Unit) {
         val sheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_tracked_person, null)
         sheet.setContentView(view)
@@ -844,12 +851,12 @@ class MapsActivity : AppCompatActivity() {
         view.findViewById<TextView>(R.id.sheetLastSeenValue).text = getString(R.string.tracking_pending_waiting)
         view.findViewById<MaterialButton>(R.id.sheetStopTrackingButton).setOnClickListener {
             sheet.dismiss()
-            showStopTrackingDialog(person)
+            showStopTrackingDialog(person, onStopped = onCancelled)
         }
         sheet.show()
     }
 
-    private fun showStopTrackingDialog(user: UserProfileDto) {
+    private fun showStopTrackingDialog(user: UserProfileDto, onStopped: () -> Unit = {}) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.stop_tracking_title)
             .setMessage(getString(R.string.stop_tracking_message, displayName(user)))
@@ -859,6 +866,7 @@ class MapsActivity : AppCompatActivity() {
                         if (response.isSuccessful) {
                             Toast.makeText(this@MapsActivity, R.string.tracking_stopped, Toast.LENGTH_SHORT).show()
                             refreshTrackedLocations()
+                            onStopped()
                         } else {
                             showActionFailedToast(response.code())
                         }
@@ -912,6 +920,9 @@ class MapsActivity : AppCompatActivity() {
     }
 
     private fun showErrorDialog(message: String) {
+        if (isFinishing || isDestroyed) {
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setMessage(message)
             .setPositiveButton(R.string.ok, null)

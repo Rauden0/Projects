@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,15 +13,59 @@ import (
 	"github.com/Rauden0/bubutracker-api/internal/service"
 )
 
-func TestTrackingService_AddTracking_SilentlyNoOpsForUnknownEmail(t *testing.T) {
+func TestTrackingService_AddTracking_SenderCannotTellWhetherTheEmailHasAnAccount(t *testing.T) {
 	users := newFakeUserRepo()
-	svc := service.NewTrackingService(users, newFakeTrackingRepo())
+	tracker := domain.User{ID: uuid.New(), Auth0SubjectID: "auth0|1", Email: "tracker@example.com"}
+	users.seed(tracker)
+	target := domain.User{ID: uuid.New(), Auth0SubjectID: "auth0|2", Email: "target@example.com", FirstName: "Tara"}
+	users.seed(target)
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
+	ctx := context.Background()
 
-	// Must not return ErrNotFound: a caller distinguishing this from a real
-	// "request sent" response could enumerate which emails have accounts.
-	err := svc.AddTracking(context.Background(), uuid.New(), "ghost@example.com")
+	for _, email := range []string{target.Email, "ghost@example.com"} {
+		require.NoError(t, svc.AddTracking(ctx, tracker.ID, email))
+		require.ErrorIs(t, svc.AddTracking(ctx, tracker.ID, email), domain.ErrAlreadyExists)
 
-	assert.NoError(t, err)
+		outgoing, err := svc.ListOutgoingRequests(ctx, tracker.ID)
+		require.NoError(t, err)
+		require.Len(t, outgoing, 1)
+		assert.Equal(t, email, outgoing[0].Email)
+		assert.NotEqual(t, target.ID, outgoing[0].ID)
+
+		require.NoError(t, svc.RemoveTracking(ctx, tracker.ID, outgoing[0].ID))
+		outgoing, err = svc.ListOutgoingRequests(ctx, tracker.ID)
+		require.NoError(t, err)
+		assert.Empty(t, outgoing)
+	}
+}
+
+func TestTrackingService_AddTracking_RequestWaitsForTheAccount(t *testing.T) {
+	users := newFakeUserRepo()
+	tracker := domain.User{ID: uuid.New(), Auth0SubjectID: "auth0|1", Email: "tracker@example.com"}
+	users.seed(tracker)
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
+	ctx := context.Background()
+	require.NoError(t, svc.AddTracking(ctx, tracker.ID, "later@example.com"))
+
+	later := domain.User{ID: uuid.New(), Auth0SubjectID: "auth0|2", Email: "later@example.com"}
+	users.seed(later)
+
+	requests, err := svc.ListIncomingRequests(ctx, later.ID)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.Equal(t, tracker.ID, requests[0].ID)
+}
+
+func TestTrackingService_AddTracking_RejectsWhatIsNotAnEmail(t *testing.T) {
+	users := newFakeUserRepo()
+	tracker := domain.User{ID: uuid.New(), Email: "tracker@example.com"}
+	users.seed(tracker)
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
+
+	for _, email := range []string{"", "nobody", "a@b\x00.com", "Bob <bob@example.com>", strings.Repeat("a", 250) + "@example.com"} {
+		err := svc.AddTracking(context.Background(), tracker.ID, email)
+		assert.ErrorIs(t, err, domain.ErrInvalidArgument, email)
+	}
 }
 
 func TestTrackingService_AddTracking_MatchesEmailCaseInsensitively(t *testing.T) {
@@ -30,8 +75,7 @@ func TestTrackingService_AddTracking_MatchesEmailCaseInsensitively(t *testing.T)
 	users.seed(tracker)
 	users.seed(target)
 
-	tracking := newFakeTrackingRepo()
-	tracking.users[target.ID] = target
+	tracking := newFakeTrackingRepo(users)
 	svc := service.NewTrackingService(users, tracking)
 
 	err := svc.AddTracking(context.Background(), tracker.ID, "Target@Example.COM")
@@ -43,7 +87,7 @@ func TestTrackingService_AddTracking_RejectsSelfTracking(t *testing.T) {
 	users := newFakeUserRepo()
 	me := domain.User{ID: uuid.New(), Email: "me@example.com"}
 	users.seed(me)
-	svc := service.NewTrackingService(users, newFakeTrackingRepo())
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
 
 	err := svc.AddTracking(context.Background(), me.ID, "me@example.com")
 
@@ -57,8 +101,7 @@ func TestTrackingService_AddTracking_RejectsDuplicate(t *testing.T) {
 	users.seed(tracker)
 	users.seed(target)
 
-	tracking := newFakeTrackingRepo()
-	tracking.users[target.ID] = target
+	tracking := newFakeTrackingRepo(users)
 	svc := service.NewTrackingService(users, tracking)
 
 	require.NoError(t, svc.AddTracking(context.Background(), tracker.ID, target.Email))
@@ -74,9 +117,7 @@ func TestTrackingService_AddTracking_CreatesPendingRequestNotVisibleYet(t *testi
 	users.seed(tracker)
 	users.seed(target)
 
-	tracking := newFakeTrackingRepo()
-	tracking.users[target.ID] = target
-	tracking.users[tracker.ID] = tracker
+	tracking := newFakeTrackingRepo(users)
 	svc := service.NewTrackingService(users, tracking)
 
 	require.NoError(t, svc.AddTracking(context.Background(), tracker.ID, target.Email))
@@ -89,7 +130,6 @@ func TestTrackingService_AddTracking_CreatesPendingRequestNotVisibleYet(t *testi
 	require.NoError(t, err)
 	require.Len(t, outgoing, 1)
 	assert.Equal(t, target.Email, outgoing[0].Email)
-	assert.Empty(t, outgoing[0].FirstName+outgoing[0].LastName, "the name stays private until they accept")
 
 	requests, err := svc.ListIncomingRequests(context.Background(), target.ID)
 	require.NoError(t, err)
@@ -104,9 +144,7 @@ func TestTrackingService_AcceptTracking_GrantsVisibility(t *testing.T) {
 	users.seed(tracker)
 	users.seed(target)
 
-	tracking := newFakeTrackingRepo()
-	tracking.users[target.ID] = target
-	tracking.users[tracker.ID] = tracker
+	tracking := newFakeTrackingRepo(users)
 	svc := service.NewTrackingService(users, tracking)
 	require.NoError(t, svc.AddTracking(context.Background(), tracker.ID, target.Email))
 
@@ -128,7 +166,8 @@ func TestTrackingService_AcceptTracking_GrantsVisibility(t *testing.T) {
 }
 
 func TestTrackingService_AcceptTracking_RejectsWhenNoPendingRequest(t *testing.T) {
-	svc := service.NewTrackingService(newFakeUserRepo(), newFakeTrackingRepo())
+	users := newFakeUserRepo()
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
 
 	err := svc.AcceptTracking(context.Background(), uuid.New(), uuid.New())
 
@@ -136,27 +175,26 @@ func TestTrackingService_AcceptTracking_RejectsWhenNoPendingRequest(t *testing.T
 }
 
 func TestTrackingService_RemoveTracking_IsIdempotent(t *testing.T) {
-	svc := service.NewTrackingService(newFakeUserRepo(), newFakeTrackingRepo())
+	users := newFakeUserRepo()
+	svc := service.NewTrackingService(users, newFakeTrackingRepo(users))
 
 	err := svc.RemoveTracking(context.Background(), uuid.New(), uuid.New())
 
 	assert.NoError(t, err)
 }
 
-func TestTrackingService_RemoveTracking_RejectsAPendingRequest(t *testing.T) {
+func TestTrackingService_RemoveFollower_RejectsAPendingRequest(t *testing.T) {
 	users := newFakeUserRepo()
 	tracker := domain.User{ID: uuid.New(), Email: "tracker@example.com"}
 	target := domain.User{ID: uuid.New(), Email: "target@example.com"}
 	users.seed(tracker)
 	users.seed(target)
 
-	tracking := newFakeTrackingRepo()
-	tracking.users[target.ID] = target
-	tracking.users[tracker.ID] = tracker
+	tracking := newFakeTrackingRepo(users)
 	svc := service.NewTrackingService(users, tracking)
 	require.NoError(t, svc.AddTracking(context.Background(), tracker.ID, target.Email))
 
-	require.NoError(t, svc.RemoveTracking(context.Background(), tracker.ID, target.ID))
+	require.NoError(t, svc.RemoveFollower(context.Background(), target.ID, tracker.ID))
 
 	requests, err := svc.ListIncomingRequests(context.Background(), target.ID)
 	require.NoError(t, err)

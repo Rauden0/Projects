@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -146,7 +147,7 @@ func trimmedOrError(field *string, name string) (*string, error) {
 	if trimmed == "" {
 		return nil, fmt.Errorf("%w: %s cannot be blank", domain.ErrInvalidArgument, name)
 	}
-	if len(trimmed) > maxNameLength {
+	if utf8.RuneCountInString(trimmed) > maxNameLength {
 		return nil, fmt.Errorf("%w: %s must be at most %d characters", domain.ErrInvalidArgument, name, maxNameLength)
 	}
 	return &trimmed, nil

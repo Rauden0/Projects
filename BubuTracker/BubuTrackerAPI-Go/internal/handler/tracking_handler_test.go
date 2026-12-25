@@ -18,7 +18,7 @@ import (
 type fakeTrackingService struct {
 	tracked           []domain.User
 	incomingRequests  []domain.User
-	outgoingRequests  []domain.User
+	outgoingRequests  []domain.TrackingRequest
 	followers         []domain.User
 	addErr            error
 	acceptErr         error
@@ -37,7 +37,7 @@ func (f *fakeTrackingService) ListIncomingRequests(_ context.Context, _ uuid.UUI
 	return f.incomingRequests, nil
 }
 
-func (f *fakeTrackingService) ListOutgoingRequests(_ context.Context, _ uuid.UUID) ([]domain.User, error) {
+func (f *fakeTrackingService) ListOutgoingRequests(_ context.Context, _ uuid.UUID) ([]domain.TrackingRequest, error) {
 	return f.outgoingRequests, nil
 }
 
@@ -56,6 +56,12 @@ func (f *fakeTrackingService) AcceptTracking(_ context.Context, _, trackerID uui
 }
 
 func (f *fakeTrackingService) RemoveTracking(_ context.Context, trackerID, trackedUserID uuid.UUID) error {
+	f.lastRemoveTracker = trackerID
+	f.lastRemoveTracked = trackedUserID
+	return f.removeErr
+}
+
+func (f *fakeTrackingService) RemoveFollower(_ context.Context, trackedUserID, trackerID uuid.UUID) error {
 	f.lastRemoveTracker = trackerID
 	f.lastRemoveTracked = trackedUserID
 	return f.removeErr
@@ -91,18 +97,18 @@ func TestTrackingHandler_Add_ReturnsConflictWhenAlreadyExists(t *testing.T) {
 	assert.Equal(t, "friend@example.com", tracking.lastAddEmail)
 }
 
-func TestTrackingHandler_Add_ReturnsCreatedForUnknownEmail(t *testing.T) {
-	// TrackingService.AddTracking never returns ErrNotFound for an unknown
-	// email (it silently no-ops) specifically so this stays a 201, not a 404
-	// that would let a caller enumerate registered emails.
+func TestTrackingHandler_Outgoing_ReturnsEmailsInTheShapeOfAProfile(t *testing.T) {
 	user := domain.User{ID: uuid.New()}
-	tracking := &fakeTrackingService{}
+	requestID := uuid.New()
+	tracking := &fakeTrackingService{outgoingRequests: []domain.TrackingRequest{{ID: requestID, Email: "friend@example.com"}}}
 	h := handler.NewTrackingHandler(tracking)
 
 	rec := httptest.NewRecorder()
-	h.Add(rec, requestAsUser(http.MethodPost, "/api/v1/tracking", `{"email":"ghost@example.com"}`, user))
+	h.Outgoing(rec, requestAsUser(http.MethodGet, "/api/v1/tracking/outgoing", "", user))
 
-	assert.Equal(t, http.StatusCreated, rec.Code)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `[{"id":"`+requestID.String()+`","email":"friend@example.com","firstName":"","lastName":"",
+		"markerColor":"#FF9800","createdAt":"0001-01-01T00:00:00Z"}]`, rec.Body.String())
 }
 
 func TestTrackingHandler_Remove_RejectsInvalidUUID(t *testing.T) {
@@ -212,7 +218,6 @@ func TestTrackingHandler_RemoveFollower_RemovesEdgeFromTheTrackedSide(t *testing
 	h.RemoveFollower(rec, req)
 
 	assert.Equal(t, http.StatusNoContent, rec.Code)
-	// RemoveFollower swaps args vs Remove (tracker from URL, current user as tracked).
 	assert.Equal(t, trackerID, tracking.lastRemoveTracker)
 	assert.Equal(t, user.ID, tracking.lastRemoveTracked)
 }

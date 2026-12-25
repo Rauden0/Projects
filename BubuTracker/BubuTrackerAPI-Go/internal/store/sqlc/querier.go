@@ -11,22 +11,23 @@ import (
 )
 
 type Querier interface {
-	// Only pending→accepted; 0 rows means no such pending request.
-	AcceptTracking(ctx context.Context, arg AcceptTrackingParams) (int64, error)
-	AddTracking(ctx context.Context, arg AddTrackingParams) error
+	// Turns the request into an accepted edge; 0 rows means no such pending request.
+	AcceptTrackingRequest(ctx context.Context, arg AcceptTrackingRequestParams) (int64, error)
+	AddTrackingRequest(ctx context.Context, arg AddTrackingRequestParams) error
+	CancelTrackingRequest(ctx context.Context, arg CancelTrackingRequestParams) error
 	// Cascades to locations and every user_tracking edge (migration 000005).
 	DeleteUser(ctx context.Context, id uuid.UUID) (int64, error)
 	GetFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]User, error)
-	GetIncomingTrackingRequests(ctx context.Context, trackedUserID uuid.UUID) ([]User, error)
-	// Profile only; no locations join (consent not granted yet).
-	GetOutgoingTrackingRequests(ctx context.Context, trackerID uuid.UUID) ([]User, error)
-	// LEFT JOIN so users without a location still appear; accepted edges only.
+	GetIncomingTrackingRequests(ctx context.Context, id uuid.UUID) ([]User, error)
+	// No users join: whether the email has an account must not show.
+	GetOutgoingTrackingRequests(ctx context.Context, trackerID uuid.UUID) ([]TrackingRequest, error)
+	// LEFT JOIN so users without a location still appear; user_tracking holds accepted edges only.
 	GetTrackedLocations(ctx context.Context, trackerID uuid.UUID) ([]GetTrackedLocationsRow, error)
 	GetTrackedUsers(ctx context.Context, trackerID uuid.UUID) ([]User, error)
-	GetTracking(ctx context.Context, arg GetTrackingParams) (UserTracking, error)
 	GetUserByAuth0SubjectID(ctx context.Context, auth0SubjectID string) (User, error)
-	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	IsTrackingEmail(ctx context.Context, arg IsTrackingEmailParams) (bool, error)
+	RejectTrackingRequest(ctx context.Context, arg RejectTrackingRequestParams) error
 	RemoveTracking(ctx context.Context, arg RemoveTrackingParams) error
 	// NULL args leave the existing column value unchanged.
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)

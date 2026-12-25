@@ -33,14 +33,6 @@ func (r *UserRepository) GetByAuth0SubjectID(ctx context.Context, subjectID stri
 	return toDomainUser(u), nil
 }
 
-func (r *UserRepository) GetByEmail(ctx context.Context, email string) (domain.User, error) {
-	u, err := r.q.GetUserByEmail(ctx, email)
-	if err != nil {
-		return domain.User{}, mapError(err)
-	}
-	return toDomainUser(u), nil
-}
-
 func (r *UserRepository) UpsertByAuth0Subject(ctx context.Context, subjectID, email, firstName, lastName string) (domain.User, error) {
 	upserted, err := r.q.UpsertUserByAuth0Subject(ctx, sqlc.UpsertUserByAuth0SubjectParams{
 		Auth0SubjectID: subjectID,

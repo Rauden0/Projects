@@ -8,7 +8,7 @@ import (
 )
 
 // Bump when adding a migration; guards latestMigrationVersion() parsing regressions.
-const expectedLatestMigrationVersion = 5
+const expectedLatestMigrationVersion = 6
 
 func TestLatestMigrationVersion(t *testing.T) {
 	got, err := latestMigrationVersion()

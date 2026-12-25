@@ -27,7 +27,7 @@ func setupDB(t *testing.T) (*pgxpool.Pool, *sqlc.Queries) {
 	t.Cleanup(pool.Close)
 
 	require.NoError(t, pool.Ping(ctx))
-	_, err = pool.Exec(ctx, "TRUNCATE user_tracking, locations, users RESTART IDENTITY CASCADE")
+	_, err = pool.Exec(ctx, "TRUNCATE tracking_requests, user_tracking, locations, users RESTART IDENTITY CASCADE")
 	require.NoError(t, err)
 
 	return pool, sqlc.New(pool)

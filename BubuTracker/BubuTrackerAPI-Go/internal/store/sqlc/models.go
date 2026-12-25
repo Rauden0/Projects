@@ -17,6 +17,13 @@ type Location struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type TrackingRequest struct {
+	ID        uuid.UUID          `json:"id"`
+	TrackerID uuid.UUID          `json:"tracker_id"`
+	Email     string             `json:"email"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type User struct {
 	ID             uuid.UUID          `json:"id"`
 	Auth0SubjectID string             `json:"auth0_subject_id"`
@@ -31,5 +38,4 @@ type UserTracking struct {
 	TrackerID     uuid.UUID          `json:"tracker_id"`
 	TrackedUserID uuid.UUID          `json:"tracked_user_id"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	Status        string             `json:"status"`
 }

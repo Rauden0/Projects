@@ -111,9 +111,10 @@ paths:
       description: >
         Creates a pending request; the target user must accept it (see
         POST /tracking/requests/{trackerID}/accept) before I get any
-        location visibility into their account. Rate limited (10/minute per
-        user): the 404-vs-201/409 distinction below is enough to enumerate
-        registered emails if left unthrottled.
+        location visibility into their account. The answer is the same
+        whether or not the email has an account; without one, the request
+        waits until somebody signs in with that email. Rate limited
+        (10/minute per user).
       requestBody:
         required: true
         content:
@@ -123,7 +124,6 @@ paths:
         "201": { description: tracking request sent }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: no user with that email }
         "409": { description: already requested or already tracking this user }
         "429": { description: rate limit exceeded }
   /api/v1/tracking/{trackedUserID}:
@@ -131,6 +131,7 @@ paths:
       summary: Cancel my pending request, or stop tracking a user
       parameters:
         - name: trackedUserID
+          description: a tracked user's id, or a request's id from GET /tracking/outgoing
           in: path
           required: true
           schema: { type: string, format: uuid }
@@ -142,9 +143,10 @@ paths:
     get:
       summary: List pending tracking requests I have sent
       description: >
-        Profile-only list of people I'm waiting on. No location fields —
-        consent has not been granted yet. After they accept, they appear
-        on GET /locations/tracked instead.
+        The emails I'm waiting on, in the shape of a profile with empty
+        names. The id belongs to the request, not to a user: pass it to
+        DELETE /tracking/{trackedUserID} to cancel. After they accept, they
+        appear on GET /locations/tracked instead.
       responses:
         "200":
           description: OK

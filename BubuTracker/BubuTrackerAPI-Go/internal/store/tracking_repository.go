@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 
@@ -18,18 +17,12 @@ func NewTrackingRepository(q *sqlc.Queries) *TrackingRepository {
 	return &TrackingRepository{q: q}
 }
 
-func (r *TrackingRepository) Get(ctx context.Context, trackerID, trackedUserID uuid.UUID) (bool, error) {
-	_, err := r.q.GetTracking(ctx, sqlc.GetTrackingParams{
-		TrackerID:     trackerID,
-		TrackedUserID: trackedUserID,
+func (r *TrackingRepository) IsTrackingEmail(ctx context.Context, trackerID uuid.UUID, email string) (bool, error) {
+	tracking, err := r.q.IsTrackingEmail(ctx, sqlc.IsTrackingEmailParams{
+		TrackerID: trackerID,
+		Email:     email,
 	})
-	if err != nil {
-		if errors.Is(mapError(err), domain.ErrNotFound) {
-			return false, nil
-		}
-		return false, mapError(err)
-	}
-	return true, nil
+	return tracking, mapError(err)
 }
 
 func (r *TrackingRepository) GetTrackedUsers(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error) {
@@ -48,12 +41,20 @@ func (r *TrackingRepository) GetIncomingRequests(ctx context.Context, trackedUse
 	return toDomainUsers(users), nil
 }
 
-func (r *TrackingRepository) GetOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.User, error) {
-	users, err := r.q.GetOutgoingTrackingRequests(ctx, trackerID)
+func (r *TrackingRepository) GetOutgoingRequests(ctx context.Context, trackerID uuid.UUID) ([]domain.TrackingRequest, error) {
+	requests, err := r.q.GetOutgoingTrackingRequests(ctx, trackerID)
 	if err != nil {
 		return nil, mapError(err)
 	}
-	return toDomainUsers(users), nil
+	result := make([]domain.TrackingRequest, len(requests))
+	for i, request := range requests {
+		result[i] = domain.TrackingRequest{
+			ID:        request.ID,
+			Email:     request.Email,
+			CreatedAt: request.CreatedAt.Time,
+		}
+	}
+	return result, nil
 }
 
 func (r *TrackingRepository) GetFollowers(ctx context.Context, trackedUserID uuid.UUID) ([]domain.User, error) {
@@ -64,16 +65,16 @@ func (r *TrackingRepository) GetFollowers(ctx context.Context, trackedUserID uui
 	return toDomainUsers(users), nil
 }
 
-func (r *TrackingRepository) Add(ctx context.Context, trackerID, trackedUserID uuid.UUID) error {
-	err := r.q.AddTracking(ctx, sqlc.AddTrackingParams{
-		TrackerID:     trackerID,
-		TrackedUserID: trackedUserID,
+func (r *TrackingRepository) AddRequest(ctx context.Context, trackerID uuid.UUID, email string) error {
+	err := r.q.AddTrackingRequest(ctx, sqlc.AddTrackingRequestParams{
+		TrackerID: trackerID,
+		Email:     email,
 	})
 	return mapError(err)
 }
 
 func (r *TrackingRepository) Accept(ctx context.Context, trackerID, trackedUserID uuid.UUID) error {
-	rows, err := r.q.AcceptTracking(ctx, sqlc.AcceptTrackingParams{
+	rows, err := r.q.AcceptTrackingRequest(ctx, sqlc.AcceptTrackingRequestParams{
 		TrackerID:     trackerID,
 		TrackedUserID: trackedUserID,
 	})
@@ -88,6 +89,22 @@ func (r *TrackingRepository) Accept(ctx context.Context, trackerID, trackedUserI
 
 func (r *TrackingRepository) Remove(ctx context.Context, trackerID, trackedUserID uuid.UUID) error {
 	err := r.q.RemoveTracking(ctx, sqlc.RemoveTrackingParams{
+		TrackerID:     trackerID,
+		TrackedUserID: trackedUserID,
+	})
+	return mapError(err)
+}
+
+func (r *TrackingRepository) CancelRequest(ctx context.Context, trackerID, requestID uuid.UUID) error {
+	err := r.q.CancelTrackingRequest(ctx, sqlc.CancelTrackingRequestParams{
+		TrackerID: trackerID,
+		ID:        requestID,
+	})
+	return mapError(err)
+}
+
+func (r *TrackingRepository) RejectRequest(ctx context.Context, trackerID, trackedUserID uuid.UUID) error {
+	err := r.q.RejectTrackingRequest(ctx, sqlc.RejectTrackingRequestParams{
 		TrackerID:     trackerID,
 		TrackedUserID: trackedUserID,
 	})

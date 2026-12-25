@@ -13,7 +13,7 @@ import (
 	"github.com/Rauden0/bubutracker-api/internal/store"
 )
 
-func TestTrackingRepository_AddThenGet(t *testing.T) {
+func TestTrackingRepository_IsTrackingEmail_OnlyOnceAccepted(t *testing.T) {
 	_, queries := setupDB(t)
 	users := store.NewUserRepository(queries)
 	tracking := store.NewTrackingRepository(queries)
@@ -24,15 +24,68 @@ func TestTrackingRepository_AddThenGet(t *testing.T) {
 	target, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "target@example.com", "X", "Y")
 	require.NoError(t, err)
 
-	exists, err := tracking.Get(ctx, tracker.ID, target.ID)
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
+	tracks, err := tracking.IsTrackingEmail(ctx, tracker.ID, target.Email)
 	require.NoError(t, err)
-	assert.False(t, exists)
+	assert.False(t, tracks)
 
-	require.NoError(t, tracking.Add(ctx, tracker.ID, target.ID))
-
-	exists, err = tracking.Get(ctx, tracker.ID, target.ID)
+	require.NoError(t, tracking.Accept(ctx, tracker.ID, target.ID))
+	tracks, err = tracking.IsTrackingEmail(ctx, tracker.ID, target.Email)
 	require.NoError(t, err)
-	assert.True(t, exists)
+	assert.True(t, tracks)
+
+	outgoing, err := tracking.GetOutgoingRequests(ctx, tracker.ID)
+	require.NoError(t, err)
+	assert.Empty(t, outgoing, "accepting must use the request up")
+}
+
+func TestTrackingRepository_RequestWaitsForTheAccount(t *testing.T) {
+	_, queries := setupDB(t)
+	users := store.NewUserRepository(queries)
+	tracking := store.NewTrackingRepository(queries)
+	ctx := context.Background()
+
+	tracker, err := users.UpsertByAuth0Subject(ctx, "auth0|1", "tracker@example.com", "T", "T")
+	require.NoError(t, err)
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, "later@example.com"))
+
+	later, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "later@example.com", "L", "L")
+	require.NoError(t, err)
+
+	incoming, err := tracking.GetIncomingRequests(ctx, later.ID)
+	require.NoError(t, err)
+	require.Len(t, incoming, 1)
+	assert.Equal(t, tracker.ID, incoming[0].ID)
+}
+
+func TestTrackingRepository_CancelAndRejectRequest(t *testing.T) {
+	_, queries := setupDB(t)
+	users := store.NewUserRepository(queries)
+	tracking := store.NewTrackingRepository(queries)
+	ctx := context.Background()
+
+	tracker, err := users.UpsertByAuth0Subject(ctx, "auth0|1", "tracker@example.com", "T", "T")
+	require.NoError(t, err)
+	target, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "target@example.com", "X", "Y")
+	require.NoError(t, err)
+
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
+	outgoing, err := tracking.GetOutgoingRequests(ctx, tracker.ID)
+	require.NoError(t, err)
+	require.Len(t, outgoing, 1)
+
+	require.NoError(t, tracking.CancelRequest(ctx, target.ID, outgoing[0].ID))
+	outgoing, err = tracking.GetOutgoingRequests(ctx, tracker.ID)
+	require.NoError(t, err)
+	require.Len(t, outgoing, 1, "only the sender may cancel")
+
+	require.NoError(t, tracking.CancelRequest(ctx, tracker.ID, outgoing[0].ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
+	require.NoError(t, tracking.RejectRequest(ctx, tracker.ID, target.ID))
+
+	incoming, err := tracking.GetIncomingRequests(ctx, target.ID)
+	require.NoError(t, err)
+	assert.Empty(t, incoming)
 }
 
 func TestTrackingRepository_Add_DuplicateReturnsAlreadyExists(t *testing.T) {
@@ -46,15 +99,14 @@ func TestTrackingRepository_Add_DuplicateReturnsAlreadyExists(t *testing.T) {
 	target, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "target@example.com", "X", "Y")
 	require.NoError(t, err)
 
-	require.NoError(t, tracking.Add(ctx, tracker.ID, target.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
 
-	err = tracking.Add(ctx, tracker.ID, target.ID)
+	err = tracking.AddRequest(ctx, tracker.ID, target.Email)
 
 	assert.ErrorIs(t, err, domain.ErrAlreadyExists)
 }
 
-func TestTrackingRepository_Add_SelfTrackingRejectedByConstraint(t *testing.T) {
-	// Proves chk_no_self_tracking holds at the DB layer.
+func TestTrackingRepository_Accept_RejectsSelfTracking(t *testing.T) {
 	_, queries := setupDB(t)
 	users := store.NewUserRepository(queries)
 	tracking := store.NewTrackingRepository(queries)
@@ -62,10 +114,12 @@ func TestTrackingRepository_Add_SelfTrackingRejectedByConstraint(t *testing.T) {
 
 	user, err := users.UpsertByAuth0Subject(ctx, "auth0|1", "solo@example.com", "S", "S")
 	require.NoError(t, err)
+	require.NoError(t, tracking.AddRequest(ctx, user.ID, user.Email))
 
-	err = tracking.Add(ctx, user.ID, user.ID)
-
-	assert.Error(t, err)
+	incoming, err := tracking.GetIncomingRequests(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Empty(t, incoming)
+	assert.ErrorIs(t, tracking.Accept(ctx, user.ID, user.ID), domain.ErrNotFound)
 }
 
 func TestTrackingRepository_Remove_IsIdempotent(t *testing.T) {
@@ -79,15 +133,14 @@ func TestTrackingRepository_Remove_IsIdempotent(t *testing.T) {
 	target, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "target@example.com", "X", "Y")
 	require.NoError(t, err)
 
-	require.NoError(t, tracking.Remove(ctx, tracker.ID, target.ID))
-
-	require.NoError(t, tracking.Add(ctx, tracker.ID, target.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
+	require.NoError(t, tracking.Accept(ctx, tracker.ID, target.ID))
 	require.NoError(t, tracking.Remove(ctx, tracker.ID, target.ID))
 	require.NoError(t, tracking.Remove(ctx, tracker.ID, target.ID), "removing twice must still not error")
 
-	exists, err := tracking.Get(ctx, tracker.ID, target.ID)
+	followers, err := tracking.GetFollowers(ctx, target.ID)
 	require.NoError(t, err)
-	assert.False(t, exists)
+	assert.Empty(t, followers)
 }
 
 func TestTrackingRepository_GetTrackedUsers_OrderedByEmail(t *testing.T) {
@@ -103,8 +156,8 @@ func TestTrackingRepository_GetTrackedUsers_OrderedByEmail(t *testing.T) {
 	amy, err := users.UpsertByAuth0Subject(ctx, "auth0|a", "amy@example.com", "A", "A")
 	require.NoError(t, err)
 
-	require.NoError(t, tracking.Add(ctx, tracker.ID, zed.ID))
-	require.NoError(t, tracking.Add(ctx, tracker.ID, amy.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, zed.Email))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, amy.Email))
 	require.NoError(t, tracking.Accept(ctx, tracker.ID, zed.ID))
 	require.NoError(t, tracking.Accept(ctx, tracker.ID, amy.ID))
 
@@ -127,7 +180,7 @@ func TestTrackingRepository_PendingRequestGrantsNoVisibilityUntilAccepted(t *tes
 	target, err := users.UpsertByAuth0Subject(ctx, "auth0|2", "target@example.com", "X", "Y")
 	require.NoError(t, err)
 
-	require.NoError(t, tracking.Add(ctx, tracker.ID, target.ID))
+	require.NoError(t, tracking.AddRequest(ctx, tracker.ID, target.Email))
 
 	tracked, err := tracking.GetTrackedUsers(ctx, tracker.ID)
 	require.NoError(t, err)

@@ -25,7 +25,7 @@ SELECT
 FROM user_tracking t
 JOIN users u ON u.id = t.tracked_user_id
 LEFT JOIN locations l ON l.user_id = t.tracked_user_id
-WHERE t.tracker_id = $1 AND t.status = 'accepted'
+WHERE t.tracker_id = $1
 ORDER BY u.email
 `
 
@@ -40,7 +40,7 @@ type GetTrackedLocationsRow struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
-// LEFT JOIN so users without a location still appear; accepted edges only.
+// LEFT JOIN so users without a location still appear; user_tracking holds accepted edges only.
 func (q *Queries) GetTrackedLocations(ctx context.Context, trackerID uuid.UUID) ([]GetTrackedLocationsRow, error) {
 	rows, err := q.db.Query(ctx, getTrackedLocations, trackerID)
 	if err != nil {
