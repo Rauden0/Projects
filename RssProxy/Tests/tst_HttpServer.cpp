@@ -34,11 +34,14 @@ public:
         return exec(m_nam.post(req, body));
     }
 
-    Response get(const QString& path, const QString& query = {})
+    Response get(const QString& path, const QString& query = {}, const QByteArray& host = {})
     {
         const QString url = query.isEmpty() ? m_base + path
                                             : m_base + path + u'?' + query;
-        return exec(m_nam.get(QNetworkRequest(QUrl(url))));
+        QNetworkRequest req{QUrl(url)};
+        if (!host.isEmpty())
+            req.setRawHeader("Host", host);
+        return exec(m_nam.get(req));
     }
 
     Response del(const QString& path, const QString& query = {})
@@ -121,6 +124,12 @@ private slots:
         auto r = m_http->post(QStringLiteral("/feeds"), addBody(kUrl, 3600));
         QCOMPARE(r.status, 201);
         QVERIFY(!r.json().isNull());
+    }
+
+    void foreignHost_returns401()
+    {
+        QCOMPARE(m_http->get(QStringLiteral("/feeds"), {}, "evil.example:8080").status, 401);
+        QCOMPARE(m_http->get(QStringLiteral("/feeds"), {}, "localhost:8080").status, 200);
     }
 
     void addFeed_duplicate_returns409()

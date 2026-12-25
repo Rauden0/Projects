@@ -86,8 +86,8 @@ Full examples: [Server/README.md](Server/README.md).
 
 - **Default bind is localhost** — safe for development.
 - **Set `apiKey`** before exposing the service on a network interface.
-- **SSRF protection** rejects private and reserved IP ranges, also after DNS and on every redirect, and `localhost` unless `allowLocalhost=true`.
-- **No writes from websites**: requests with an `Origin` header cannot add or remove feeds or stop the server.
+- **SSRF protection** rejects private and reserved IP ranges, also after DNS and on every redirect, and connects to the address it checked; it rejects `localhost` unless `allowLocalhost=true`.
+- **No writes from websites**: requests with an `Origin` header cannot add or remove feeds or stop the server. Without an API key the `Host` header must name this computer, so a website cannot read the answers through DNS rebinding either.
 - **Response size cap** prevents unbounded memory use from malicious feeds.
 
 ## Logging

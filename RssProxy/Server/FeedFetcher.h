@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHostAddress>
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
@@ -22,10 +24,14 @@ signals:
     void feedFetched(const QString& url, const QByteArray& data, bool success);
 
 private:
-    // Calls `done` with an error, empty when the URL and every address it resolves to may be
-    // fetched.
-    void checkUrl(const QUrl& url, std::function<void(const QString&)> done);
-    void download(const QString& url);
+    // The error is empty when the URL and every address it resolves to may be fetched.
+    using CheckedCallback =
+        std::function<void(const QString& error, const QList<QHostAddress>& addresses)>;
+
+    void checkUrl(const QUrl& url, CheckedCallback done);
+    void fetchFrom(const QString& feedUrl, const QUrl& target, int redirectsLeft);
+    void download(const QString& feedUrl, const QUrl& target,
+                  const QList<QHostAddress>& addresses, int redirectsLeft);
 
     QNetworkAccessManager m_nam;
     int                   m_fetchTimeoutMs;

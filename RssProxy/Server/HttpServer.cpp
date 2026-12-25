@@ -43,10 +43,19 @@ static QJsonObject feedToJson(const FeedInfo& f)
     };
 }
 
+bool HttpServer::isLocalHost(const QHttpServerRequest& req)
+{
+    const QString host =
+        QUrl(QStringLiteral("http://") + QString::fromLatin1(req.value(QByteArray("Host")))).host();
+    return host == QStringLiteral("localhost") || QHostAddress(host).isLoopback();
+}
+
 bool HttpServer::isAuthorized(const QHttpServerRequest& req) const
 {
+    // Without a key the server listens only on this computer. A foreign name in the Host header
+    // means that a website pointed its own domain here to read the answers.
     if (m_apiKey.isEmpty())
-        return true;
+        return isLocalHost(req);
 
     QString token;
     const QByteArray authHdr = req.value(QByteArray("Authorization"));

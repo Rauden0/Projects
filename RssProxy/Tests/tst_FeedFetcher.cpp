@@ -15,7 +15,7 @@ public:
             QTcpSocket* socket = nextPendingConnection();
             connect(socket, &QTcpSocket::readyRead, socket, [this, socket, answer]() {
                 ++requests;
-                socket->readAll();
+                lastRequest = socket->readAll();
                 socket->write(answer);
                 socket->disconnectFromHost();
             });
@@ -25,6 +25,7 @@ public:
     QString url() const { return QStringLiteral("http://127.0.0.1:%1/rss").arg(serverPort()); }
 
     int requests = 0;
+    QByteArray lastRequest;
 };
 
 static QByteArray ok(const QByteArray& body)
@@ -70,6 +71,24 @@ private slots:
         const auto result = fetch(server.url());
         QVERIFY(result.value(2).toBool());
         QCOMPARE(result.value(1).toByteArray(), QByteArray("<rss/>"));
+    }
+
+    void sendsTheNameOfTheServer()
+    {
+        OneAnswerServer server(ok("<rss/>"));
+        const QString port = QString::number(server.serverPort());
+        const auto result = fetch(QStringLiteral("http://localhost:%1/rss").arg(port));
+        QVERIFY(result.value(2).toBool());
+        QVERIFY(server.lastRequest.contains("Host: localhost:" + port.toLatin1() + "\r\n"));
+    }
+
+    void followsRelativeRedirectOnlyTenTimes()
+    {
+        OneAnswerServer server(redirectTo(QStringLiteral("/rss")));
+        const auto result = fetch(server.url());
+        QCOMPARE(result.size(), 3);
+        QVERIFY(!result.value(2).toBool());
+        QCOMPARE(server.requests, 11);
     }
 
     void refusesRedirectToPrivateAddress()
