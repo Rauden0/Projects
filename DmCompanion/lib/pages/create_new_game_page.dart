@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tes/widgets/save_error.dart';
 import 'package:tes/models/campaign.dart';
 import 'package:tes/models/campaign_player.dart';
 import 'package:tes/models/player.dart';
@@ -135,18 +136,26 @@ class _CreateNewCampaignPageState extends State<CreateNewCampaignPage> {
     if (campaignNameError != null) return;
     setState(() => _isSaving = true);
 
-    final newCampaign = Campaign(
-      id: "",
-      name: campaignNameController.text,
-      description: campaignDescriptionController.text,
-    );
-
-    final generatedId = (await widget._campaignService.add(newCampaign)).id;
-    for (final player in selectedPlayers) {
-      await widget._campaignPlayerService.add(
-        CampaignPlayer(id: "", campaignId: generatedId, playerId: player.id),
+    try {
+      final newCampaign = Campaign(
+        id: "",
+        name: campaignNameController.text,
+        description: campaignDescriptionController.text,
       );
+
+      final generatedId = (await widget._campaignService.add(newCampaign)).id;
+      for (final player in selectedPlayers) {
+        await widget._campaignPlayerService.add(
+          CampaignPlayer(id: "", campaignId: generatedId, playerId: player.id),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showSaveError(context);
+      setState(() => _isSaving = false);
+      return;
     }
+
     if (!mounted) return;
     Navigator.pop(context);
   }

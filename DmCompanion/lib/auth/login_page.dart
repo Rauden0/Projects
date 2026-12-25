@@ -102,96 +102,84 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  Future<void> _submit(
+      Future<User?> Function(String email, String password) action) async {
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        errorMessage = "Please fill in both email and password.";
+      });
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    String? error;
+    try {
+      // the page is replaced by itself once somebody is signed in
+      await action(email, password);
+    } on FirebaseAuthException catch (e) {
+      error = authErrorMessage(e.code);
+    } catch (e) {
+      error = authErrorMessage(null);
+    }
+    if (error == null || !mounted) return;
+    setState(() {
+      errorMessage = error;
+      isLoading = false;
+    });
+  }
+
   Widget _buildLoginButton() {
-    return OutlinedButton.icon(
-      icon: Icon(Icons.login),
-      onPressed: isLoading
-          ? null
-          : () async {
-              final email = emailController.text.trim();
-              final password = passwordController.text.trim();
-              if (email.isEmpty || password.isEmpty) {
-                setState(() {
-                  errorMessage = "Please fill in both email and password.";
-                });
-                return;
-              }
-
-              setState(() {
-                isLoading = true;
-                errorMessage = null;
-              });
-
-              try {
-                User? user = await _authService.signIn(email, password);
-                if (!mounted) return;
-                if (user == null) {
-                  setState(() {
-                    errorMessage =
-                        "Invalid email or password. Please try again.";
-                    isLoading = false;
-                  });
-                  return;
-                }
-              } catch (e) {
-                setState(() {
-                  errorMessage = "An error occurred. Please try again.";
-                  isLoading = false;
-                });
-              }
-            },
-      label: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: isLoading
-            ? const CircularProgressIndicator(color: Colors.white)
-            : const Text("Sign In", style: TextStyle(fontSize: 16)),
-      ),
+    return _buildSubmitButton(
+      icon: Icons.login,
+      label: "Sign In",
+      onPressed: () => _submit(_authService.signIn),
     );
   }
 
   Widget _buildSignUpButton() {
+    return _buildSubmitButton(
+      icon: Icons.person_add,
+      label: "Sign Up",
+      onPressed: () => _submit(_authService.signUp),
+    );
+  }
+
+  Widget _buildSubmitButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
     return OutlinedButton.icon(
-      icon: Icon(Icons.person_add),
-      onPressed: isLoading
-          ? null
-          : () async {
-              final email = emailController.text.trim();
-              final password = passwordController.text.trim();
-              if (email.isEmpty || password.isEmpty) {
-                setState(() {
-                  errorMessage = "Please fill in both email and password.";
-                });
-                return;
-              }
-
-              setState(() {
-                isLoading = true;
-                errorMessage = null;
-              });
-
-              try {
-                User? user = await _authService.signUp(email, password);
-                if (!mounted) return;
-                if (user == null) {
-                  setState(() {
-                    errorMessage = "Unable to sign up. Please try again.";
-                    isLoading = false;
-                  });
-                  return;
-                }
-              } catch (e) {
-                setState(() {
-                  errorMessage = "Unable to sign up. Please try again.";
-                  isLoading = false;
-                });
-              }
-            },
+      icon: Icon(icon),
+      onPressed: isLoading ? null : onPressed,
       label: Padding(
         padding: const EdgeInsets.all(16.0),
         child: isLoading
             ? const CircularProgressIndicator()
-            : const Text("Sign Up", style: TextStyle(fontSize: 16)),
+            : Text(label, style: TextStyle(fontSize: 16)),
       ),
     );
   }
+}
+
+/// What to tell the user about a [FirebaseAuthException] code.
+String authErrorMessage(String? code) {
+  return switch (code) {
+    'invalid-credential' ||
+    'wrong-password' ||
+    'user-not-found' =>
+      'Invalid email or password. Please try again.',
+    'invalid-email' => 'This is not a valid email address.',
+    'email-already-in-use' => 'This email already has an account. Sign in.',
+    'weak-password' => 'The password must have at least 6 characters.',
+    'network-request-failed' => 'No connection. Please try again later.',
+    'too-many-requests' => 'Too many attempts. Please try again later.',
+    _ => 'An error occurred. Please try again.',
+  };
 }

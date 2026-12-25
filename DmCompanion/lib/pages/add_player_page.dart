@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:tes/widgets/save_error.dart';
 import 'package:tes/generated/assets.gen.dart';
 import 'package:tes/models/campaign_player.dart';
 import 'package:tes/models/enemy.dart';
@@ -184,19 +185,26 @@ class _AddPlayerPageState extends State<AddPlayerPage> {
             imagePath: _avatar!.path,
           );
 
-    final ref = widget.isEnemy
-        ? await _enemyService.add(newCharacter as Enemy)
-        : await _playerService.add(newCharacter as Player);
+    try {
+      final ref = widget.isEnemy
+          ? await _enemyService.add(newCharacter as Enemy)
+          : await _playerService.add(newCharacter as Player);
 
-    if (widget.campaignId != null) {
-      _campaignPlayerService.add(
-        CampaignPlayer(
-          id: "",
-          campaignId: widget.campaignId!,
-          playerId: ref.id,
-          isEnemy: widget.isEnemy,
-        ),
-      );
+      if (widget.campaignId != null) {
+        await _campaignPlayerService.add(
+          CampaignPlayer(
+            id: "",
+            campaignId: widget.campaignId!,
+            playerId: ref.id,
+            isEnemy: widget.isEnemy,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showSaveError(context);
+      setState(() => _isSaving = false);
+      return;
     }
 
     if (mounted) Navigator.pop(context);

@@ -39,9 +39,11 @@ class CampaignTile extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                campaign.name,
-                style: TextStyle(fontSize: 16.0),
+              Flexible(
+                child: Text(
+                  campaign.name,
+                  style: TextStyle(fontSize: 16.0),
+                ),
               ),
             ],
           ),

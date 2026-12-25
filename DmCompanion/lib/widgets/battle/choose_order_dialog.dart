@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tes/widgets/save_error.dart';
 import 'package:tes/models/battle.dart';
 import 'package:tes/models/battle_player.dart';
 import 'package:tes/models/campaign.dart';
@@ -81,6 +82,8 @@ class _ChooseOrderDialogState extends State<ChooseOrderDialog> {
             builder: (context) => BattlePage(battleId: battleId),
           ),
         );
+    } catch (e) {
+      if (mounted) showSaveError(context);
     } finally {
       if (mounted) setState(() => _isStarting = false);
     }
