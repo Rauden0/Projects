@@ -37,10 +37,9 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration
-    .AddJsonFile("appsettings.json", true, true)
-    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", true)
-    .AddEnvironmentVariables("BOOKHUB_");
+// CreateBuilder already loads appsettings, user secrets and plain environment variables, in that order.
+// Adding the JSON files again would let their empty placeholders override the real values.
+builder.Configuration.AddEnvironmentVariables("BOOKHUB_");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddControllers().AddOData(_ =>
@@ -76,7 +75,7 @@ builder.Services.AddSwaggerGen(c =>
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "BookHub API", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Input: Bearer BookHub-Token-Dev",
+        Description = "Input: Bearer followed by the value of the Auth:Token setting",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.ApiKey
@@ -97,6 +96,7 @@ builder.Services.AddConfiguredElasticSearch(builder.Configuration);
 builder.Services.AddSingleton<IRequestLogService, RequestLogService>();
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<ICheckoutFacade, CheckoutFacade>();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IAuthorService, AuthorService>();
 builder.Services.AddScoped<IBookService, BookService>();
@@ -149,6 +149,8 @@ builder.Services.Decorate<IBookService, CachedBookService>();
 builder.Services.Configure<CacheSettings>(builder.Configuration.GetSection("CacheSettings"));
 
 var app = builder.Build();
+
+app.Configuration.EnsureRequiredSettings(app.Environment);
 
 app.UseStaticFiles();
 // Configure the HTTP request pipeline.

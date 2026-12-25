@@ -19,7 +19,11 @@ public static class DatabaseConfigExtensions
 
         services.AddDbContext<ApplicationDbContext>(options =>
         {
-            options.UseSqlite(configuration.GetConnectionString("IdentityDb"));
+            var identityDb = configuration.GetConnectionString("IdentityDb");
+            if (string.IsNullOrWhiteSpace(identityDb))
+                throw new InvalidOperationException(
+                    "Missing configuration: ConnectionStrings:IdentityDb is not set. See BookHub/README.md.");
+            options.UseSqlite(identityDb);
         });
     }
     public static IServiceCollection AddConfiguredElasticSearch(

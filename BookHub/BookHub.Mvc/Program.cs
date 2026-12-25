@@ -136,7 +136,8 @@ using (var scope = app.Services.CreateScope())
     var context = scope.ServiceProvider.GetRequiredService<BookHubDbContext>();
     context.Database.Migrate();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.EnsureCreated();
+    db.MigrateIdentityDatabase();
+    await IdentityDatabaseInitializer.SeedAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
 }
 
 app.Run();

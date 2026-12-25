@@ -114,7 +114,7 @@ BookHub/                         # solution root
 
 | Middleware | Description |
 |------------|-------------|
-| **AuthenticationMiddleware** | Verifies presence of the `BookHub-Token` header with value `BookHub-Token-Dev`. Rejects unauthorized requests (**401**). |
+| **AuthenticationMiddleware** | Verifies the `Authorization: Bearer <token>` header against the `Auth:Token` setting. Rejects unauthorized requests (**401**). |
 | **LoggingMiddleware** | Logs all incoming HTTP requests (method, path, timestamp) to console. Useful for debugging and audit. |
 
 Both middlewares are registered in `Program.cs` and applied globally.
@@ -145,7 +145,7 @@ For the full, always up-to-date list see **Swagger UI** → `http://localhost:50
     - Project includes `BookHub.http` with sample requests.
 - **CRUD verification** – each controller tested for create/read/update/delete happy paths and typical errors.
 - **Middleware validation** –
-    - *Authentication:* requests **without** `BookHub-Token` return `401 Unauthorized`.
+    - *Authentication:* requests **without** a valid `Authorization: Bearer` token return `401 Unauthorized`.
     - *Logging:* incoming requests are logged (method, path, timestamp) to console.
   
 ---

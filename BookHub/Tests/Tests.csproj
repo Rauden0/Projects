@@ -26,6 +26,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\BookHub\BookHub.csproj" />
+      <ProjectReference Include="..\BookHub.Mvc\BookHub.Mvc.csproj" />
     </ItemGroup>
 
 </Project>
