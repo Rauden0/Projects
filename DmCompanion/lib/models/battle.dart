@@ -7,6 +7,9 @@ part 'battle.g.dart';
 class Battle extends Event {
   final bool isFinished;
 
+  /// Number of turns passed since the start, so that a battle can be resumed.
+  final int turn;
+
   Battle({
     required super.id,
     required super.campaignId,
@@ -18,6 +21,7 @@ class Battle extends Event {
     required super.day,
     super.wasSeen,
     this.isFinished = false,
+    this.turn = 0,
   });
 
   static Battle fromJson(Map<String, dynamic> json) => _$BattleFromJson(json);
@@ -35,6 +39,7 @@ class Battle extends Event {
     int? day,
     bool? wasSeen,
     bool? isFinished,
+    int? turn,
   }) {
     return Battle(
       id: id,
@@ -47,6 +52,7 @@ class Battle extends Event {
       day: day ?? this.day,
       wasSeen: wasSeen ?? this.wasSeen,
       isFinished: isFinished ?? this.isFinished,
+      turn: turn ?? this.turn,
     );
   }
 }

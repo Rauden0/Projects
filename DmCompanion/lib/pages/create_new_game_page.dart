@@ -25,6 +25,7 @@ class _CreateNewCampaignPageState extends State<CreateNewCampaignPage> {
   final dialogFilterController = TextEditingController();
   String? campaignNameError;
   List<Player> selectedPlayers = [];
+  bool _isSaving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +116,7 @@ class _CreateNewCampaignPageState extends State<CreateNewCampaignPage> {
   Widget _buildCreateCampaignButton() {
     return ElevatedButton.icon(
       icon: const Icon(Icons.add),
-      onPressed: onSubmitted,
+      onPressed: _isSaving ? null : onSubmitted,
       label: const Padding(
         padding: EdgeInsets.all(16.0),
         child: Text('Create New Campaign', style: TextStyle(fontSize: 16.0)),
@@ -125,13 +126,14 @@ class _CreateNewCampaignPageState extends State<CreateNewCampaignPage> {
 
   Future<void> onSubmitted() async {
     setState(() {
-      if (campaignNameController.text.isEmpty) {
+      if (campaignNameController.text.trim().isEmpty) {
         campaignNameError = 'Campaign title is required';
       } else {
         campaignNameError = null;
       }
     });
     if (campaignNameError != null) return;
+    setState(() => _isSaving = true);
 
     final newCampaign = Campaign(
       id: "",

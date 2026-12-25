@@ -31,6 +31,7 @@ class EventList extends StatefulWidget {
 
 class _EventListState extends State<EventList> {
   final _eventService = get<EventService>();
+  final _controller = ScrollController();
   StreamSubscription? _subscription;
 
   // the list will scroll to the now separator only when:
@@ -44,6 +45,19 @@ class _EventListState extends State<EventList> {
   @override
   void initState() {
     super.initState();
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(EventList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.campaign != widget.campaign) {
+      _subscription?.cancel();
+      _subscribe();
+    }
+  }
+
+  void _subscribe() {
     _subscription =
         _eventService.streamExtended(widget.campaign).listen((data) {
       if (mounted) {
@@ -63,6 +77,7 @@ class _EventListState extends State<EventList> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -92,21 +107,21 @@ class _EventListState extends State<EventList> {
     }
 
     // scroll to the now separator (only show one past event)
-    final controller = ScrollController();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if ((_wasScrolled == null || _wasScrolled == false) &&
-          controller.hasClients &&
+          _controller.hasClients &&
           lastPastEventIndex != -1) {
         final offset = lastPastEventIndex *
             (SEPARATOR_SIZE +
                 (widget.scrollDirection == Axis.horizontal
                     ? EVENT_WIDGET_WIDTH
                     : EVENT_WIDGET_HEIGHT));
-        await controller.animateTo(
+        await _controller.animateTo(
           offset,
           duration: Duration(seconds: 1),
           curve: Curves.easeInOut,
         );
+        if (!mounted) return;
         setState(() {
           _wasScrolled = true;
         });
@@ -114,7 +129,7 @@ class _EventListState extends State<EventList> {
     });
 
     return ListView.separated(
-      controller: controller,
+      controller: _controller,
       scrollDirection: widget.scrollDirection,
       itemCount: events.length,
       itemBuilder: (context, index) {

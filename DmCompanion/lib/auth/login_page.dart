@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:tes/auth/auth_service.dart';
-import 'package:tes/pages/campaigns_page.dart';
 import 'package:tes/services/ioc_container.dart';
 import 'package:tes/widgets/page_template.dart';
 
@@ -134,12 +133,6 @@ class _LoginPageState extends State<LoginPage> {
                   });
                   return;
                 }
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => CampaignsPage(),
-                  ),
-                );
               } catch (e) {
                 setState(() {
                   errorMessage = "An error occurred. Please try again.";
@@ -186,12 +179,6 @@ class _LoginPageState extends State<LoginPage> {
                   });
                   return;
                 }
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => CampaignsPage(),
-                  ),
-                );
               } catch (e) {
                 setState(() {
                   errorMessage = "Unable to sign up. Please try again.";

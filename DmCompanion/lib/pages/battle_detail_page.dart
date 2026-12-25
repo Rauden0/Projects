@@ -17,8 +17,7 @@ class BattleDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageTemplate(
       title: battle.name,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
         children: [
           Padding(
             padding: const EdgeInsets.all(16.0),
@@ -72,7 +71,7 @@ class BattleDetailPage extends StatelessWidget {
                             ),
                           );
                         },
-                        child: Text('Turn ${turn.id}'),
+                        child: Text('Turn ${turn.turn + 1}'),
                       ),
                     ),
                 ],

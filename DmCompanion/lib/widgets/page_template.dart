@@ -1,9 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:tes/auth/auth_service.dart';
-import 'package:tes/auth/login_page.dart';
 import 'package:tes/services/ioc_container.dart';
-import 'package:tes/widgets/handling_future_builder.dart';
 
 class PageTemplate extends StatelessWidget {
   final String title;
@@ -15,6 +12,8 @@ class PageTemplate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final user = _authService.currentUser;
+    final showEmail = MediaQuery.of(context).size.width >= 800;
 
     return Scaffold(
         appBar: AppBar(
@@ -23,35 +22,17 @@ class PageTemplate extends StatelessWidget {
             backgroundColor: theme.colorScheme.primary,
             foregroundColor: theme.colorScheme.onPrimary,
             actions: [
-              HandlingFutureBuilder<User?>(
-                  future: _authService.getCurrentUser(),
-                  builder: (context, user) {
-                    return Container(
-                      constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width),
-                      child: LayoutBuilder(builder: (context, constraints) {
-                        if (constraints.maxWidth < 800) {
-                          return buildSignOutButton(context);
-                        }
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8.0),
-                              child: Center(
-                                child: Text(
-                                  user!.email!,
-                                  style: TextStyle(fontSize: 14.0),
-                                ),
-                              ),
-                            ),
-                            buildSignOutButton(context),
-                          ],
-                        );
-                      }),
-                    );
-                  })
+              if (user != null && showEmail)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Center(
+                    child: Text(
+                      user.email ?? '',
+                      style: TextStyle(fontSize: 14.0),
+                    ),
+                  ),
+                ),
+              if (user != null) buildSignOutButton(context),
             ]),
         body: SafeArea(
           child: child,
@@ -62,12 +43,9 @@ class PageTemplate extends StatelessWidget {
     return IconButton(
       icon: Icon(Icons.logout),
       onPressed: () async {
+        // the first page shows the login by itself once nobody is signed in
+        Navigator.of(context).popUntil((route) => route.isFirst);
         await _authService.signOut();
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => LoginPage(),
-          ),
-        );
       },
       tooltip: 'Sign Out',
     );

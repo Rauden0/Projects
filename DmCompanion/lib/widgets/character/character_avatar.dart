@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:tes/models/character.dart';
 import 'package:tes/services/enemy_service.dart';
 import 'package:tes/services/ioc_container.dart';
@@ -15,7 +15,6 @@ class CharacterAvatar extends StatelessWidget {
 
   CharacterAvatar({super.key, required this.playerId});
 
-  @override
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
@@ -35,7 +34,8 @@ class CharacterAvatar extends StatelessWidget {
   Widget _buildBody(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(16.0),
-      child: HandlingStreamBuilder(
+      child: HandlingStreamBuilder<Character?>(
+        allowNull: true,
         stream: _combinedStream(),
         builder: (context, character) {
           if (character == null) {
@@ -46,43 +46,22 @@ class CharacterAvatar extends StatelessWidget {
 
           return _buildCharacterDetails(
             context,
-            character as Character,
-            isEnemy: false,
+            character,
           );
         },
       ),
     );
   }
 
-  Stream<dynamic> _combinedStream() async* {
-    final playerStream = _playerService.streamById(playerId);
-    final enemyStream = _enemyService.streamById(playerId);
-
-    final controller = StreamController<dynamic>();
-
-    void handleSubscription(Stream<dynamic> stream) {
-      stream.listen((character) {
-        if (character != null) {
-          if (!controller.isClosed) {
-            controller.add(character);
-            controller.close();
-          }
-        }
-      }, onDone: () {
-        if (!controller.isClosed) {
-          controller.add(null);
-        }
-      });
-    }
-
-    handleSubscription(enemyStream);
-    handleSubscription(playerStream);
-
-    yield* controller.stream;
+  Stream<Character?> _combinedStream() {
+    return Rx.combineLatest2(
+      _playerService.streamById(playerId),
+      _enemyService.streamById(playerId),
+      (Character? player, Character? enemy) => player ?? enemy,
+    );
   }
 
-  Widget _buildCharacterDetails(BuildContext context, Character character,
-      {required bool isEnemy}) {
+  Widget _buildCharacterDetails(BuildContext context, Character character) {
     return LayoutBuilder(
       builder: (context, constraints) {
         bool showImage = constraints.maxHeight > 250;

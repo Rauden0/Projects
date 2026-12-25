@@ -1,13 +1,18 @@
 import 'package:tes/models/campaign.dart';
 import 'package:tes/services/base_service.dart';
+import 'package:tes/services/battle_service.dart';
 import 'package:tes/services/campaign_player_service.dart';
+import 'package:tes/services/event_service.dart';
 
 const _collectionPath = 'campaigns';
 
 class CampaignService extends BaseService<Campaign> {
   final CampaignPlayerService _campaignPlayerService;
+  final BattleService _battleService;
+  final EventService _eventService;
 
-  CampaignService(this._campaignPlayerService)
+  CampaignService(
+      this._campaignPlayerService, this._battleService, this._eventService)
       : super(
             collectionPath: _collectionPath,
             fromJson: (json) => Campaign.fromJson(json));
@@ -44,6 +49,8 @@ class CampaignService extends BaseService<Campaign> {
 
   @override
   Future<void> delete(Campaign entity) async {
+    await _battleService.deleteByCampaignId(entity.id);
+    await _eventService.deleteWhere('campaignId', entity.id);
     await _campaignPlayerService.deleteByCampaignId(entity.id);
     await super.delete(entity);
   }

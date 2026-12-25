@@ -40,4 +40,7 @@ class Character extends BaseModel {
   }
 
   bool get isAlive => health > 0;
+
+  /// Health after adding [delta], kept between zero and [maxHealth].
+  int healthAfter(int delta) => (health + delta).clamp(0, maxHealth);
 }

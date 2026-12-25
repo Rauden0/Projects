@@ -31,7 +31,5 @@ class AuthService {
     await _firebaseAuth.signOut();
   }
 
-  Future<User?> getCurrentUser() async {
-    return _firebaseAuth.currentUser;
-  }
+  User? get currentUser => _firebaseAuth.currentUser;
 }

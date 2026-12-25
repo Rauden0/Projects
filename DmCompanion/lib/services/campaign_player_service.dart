@@ -22,13 +22,6 @@ class CampaignPlayerService extends BaseService<CampaignPlayer> {
   }
 
   Future<void> deleteByCampaignId(String campaignId) async {
-    await collection
-        .where('campaignId', isEqualTo: campaignId)
-        .get()
-        .then((snapshot) {
-      for (var doc in snapshot.docs) {
-        doc.reference.delete();
-      }
-    });
+    await deleteWhere('campaignId', campaignId);
   }
 }

@@ -34,6 +34,7 @@ class _AddPlayerPageState extends State<AddPlayerPage> {
   File? _image;
   AssetGenImage? _avatar = Assets.images.playerAvatars.placeholder;
   Uint8List? _imageBytes;
+  bool _isSaving = false;
 
   final _playerService = get<PlayerService>();
   final _enemyService = get<EnemyService>();
@@ -127,7 +128,7 @@ class _AddPlayerPageState extends State<AddPlayerPage> {
         child: Text(widget.label ?? 'Create New Player',
             style: TextStyle(fontSize: 16.0)),
       ),
-      onPressed: _onAddPlayer,
+      onPressed: _isSaving ? null : _onAddPlayer,
     );
   }
 
@@ -168,6 +169,7 @@ class _AddPlayerPageState extends State<AddPlayerPage> {
 
   Future<void> _onAddPlayer() async {
     if (!_validateInputs()) return;
+    setState(() => _isSaving = true);
     final newCharacter = widget.isEnemy
         ? Enemy(
             id: "",
@@ -202,8 +204,9 @@ class _AddPlayerPageState extends State<AddPlayerPage> {
 
   bool _validateInputs() {
     setState(() {
-      playerNameError =
-          _playerNameController.text.isEmpty ? 'Player name is required' : null;
+      playerNameError = _playerNameController.text.trim().isEmpty
+          ? 'Player name is required'
+          : null;
       maxHealthError = _validateMaxHealth(_maxHealthController.text);
     });
     return playerNameError == null && maxHealthError == null;

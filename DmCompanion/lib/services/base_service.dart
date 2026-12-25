@@ -6,35 +6,38 @@ import 'package:tes/models/base_model.dart';
 class BaseService<T extends BaseModel> {
   final String collectionPath;
   final T Function(Map<String, dynamic> json) fromJson;
+  BaseService({required this.collectionPath, required this.fromJson});
+
+  @visibleForTesting
+  static FirebaseFirestore Function() firestore =
+      () => FirebaseFirestore.instance;
+
+  @visibleForTesting
+  static String? Function() currentUserId =
+      () => FirebaseAuth.instance.currentUser?.uid;
+
+  /// The collection of the user who is signed in right now.
   @protected
-  late CollectionReference<T> collection;
-
-  BaseService({required this.collectionPath, required this.fromJson}) {
-    _initializeCollection();
-    FirebaseAuth.instance.authStateChanges().listen((user) {
-      if (user != null) {
-        _initializeCollection();
-      }
-    });
-  }
-
-  void _initializeCollection() {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId != null) {
-      final path = 'users/$userId/$collectionPath';
-      collection = FirebaseFirestore.instance.collection(path).withConverter(
-        fromFirestore: (snapshot, options) {
-          final json = snapshot.data() ?? {};
-          json['id'] = snapshot.id;
-          return fromJson(json);
-        },
-        toFirestore: (entity, options) {
-          final json = entity.toJson();
-          json.remove('id');
-          return json;
-        },
-      );
+  CollectionReference<T> get collection {
+    final userId = currentUserId();
+    if (userId == null) {
+      throw StateError('No user is signed in');
     }
+
+    return firestore()
+        .collection('users/$userId/$collectionPath')
+        .withConverter(
+      fromFirestore: (snapshot, options) {
+        final json = snapshot.data() ?? {};
+        json['id'] = snapshot.id;
+        return fromJson(json);
+      },
+      toFirestore: (entity, options) {
+        final json = entity.toJson();
+        json.remove('id');
+        return json;
+      },
+    );
   }
 
   Stream<List<T>> get stream {
@@ -47,12 +50,14 @@ class BaseService<T extends BaseModel> {
     return collection.doc(id).snapshots().map((snapshot) => snapshot.data());
   }
 
-  Future<void> drop() async {
-    await collection.get().then((snapshot) {
-      for (var doc in snapshot.docs) {
-        doc.reference.delete();
-      }
-    });
+  Future<List<T>> getWhere(String field, String value) async {
+    final snapshot = await collection.where(field, isEqualTo: value).get();
+    return snapshot.docs.map((doc) => doc.data()).toList();
+  }
+
+  Future<void> deleteWhere(String field, String value) async {
+    final snapshot = await collection.where(field, isEqualTo: value).get();
+    await Future.wait(snapshot.docs.map((doc) => doc.reference.delete()));
   }
 
   Future<DocumentReference<T>> add(T entity) {
@@ -60,7 +65,11 @@ class BaseService<T extends BaseModel> {
   }
 
   Future<void> delete(T entity) {
-    return collection.doc(entity.id).delete();
+    return deleteById(entity.id);
+  }
+
+  Future<void> deleteById(String id) {
+    return collection.doc(id).delete();
   }
 
   Future<void> update(T entity) {

@@ -7,13 +7,11 @@ import '../character/character_avatar.dart';
 class BattleOrder extends StatelessWidget {
   final Orientation orientation;
   final List<Character> players;
-  final int currentTurnIndex;
 
   BattleOrder(
       {super.key,
       this.orientation = Orientation.portrait,
-      required this.players,
-      required this.currentTurnIndex});
+      required this.players});
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +25,7 @@ class BattleOrder extends StatelessWidget {
           itemCount: double.maxFinite.toInt(),
           // Here because flutter doesnt support infinite list
           itemBuilder: (context, index) {
-            final player = players[(index + currentTurnIndex) % players.length];
+            final player = players[index % players.length];
             return CharacterAvatar(playerId: player.id);
           },
           separatorBuilder: (context, index) {

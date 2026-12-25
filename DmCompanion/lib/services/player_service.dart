@@ -1,5 +1,4 @@
 import 'package:rxdart/rxdart.dart';
-import 'package:tes/models/character.dart';
 import 'package:tes/models/player.dart';
 import 'package:tes/services/base_service.dart';
 import 'package:tes/services/battle_player_service.dart';
@@ -49,15 +48,5 @@ class PlayerService extends BaseService<Player> {
             .toList();
       });
     });
-  }
-
-  Future<void> changeHealth({
-    required Character player,
-    required int delta,
-  }) async {
-    final updatedPlayer = player.copyWith(
-      health: player.health + delta,
-    );
-    await update(updatedPlayer as Player);
   }
 }

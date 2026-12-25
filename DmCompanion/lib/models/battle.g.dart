@@ -17,6 +17,7 @@ Battle _$BattleFromJson(Map<String, dynamic> json) => Battle(
       day: (json['day'] as num).toInt(),
       wasSeen: json['wasSeen'] as bool? ?? false,
       isFinished: json['isFinished'] as bool? ?? false,
+      turn: (json['turn'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _$BattleToJson(Battle instance) => <String, dynamic>{
@@ -30,4 +31,5 @@ Map<String, dynamic> _$BattleToJson(Battle instance) => <String, dynamic>{
       'day': instance.day,
       'wasSeen': instance.wasSeen,
       'isFinished': instance.isFinished,
+      'turn': instance.turn,
     };

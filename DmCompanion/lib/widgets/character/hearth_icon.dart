@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:popover/popover.dart';
 import 'package:tes/enums/heart_icon.dart';
 import 'package:tes/services/ioc_container.dart';
-import 'package:tes/services/player_service.dart';
+import 'package:tes/services/character_service.dart';
 
 import '../../models/character.dart';
 
 class HeathIcon extends StatefulWidget {
-  final _playerService = get<PlayerService>();
+  final _characterService = get<CharacterService>();
 
   final HearthIconType type;
   final Character player;
@@ -21,6 +21,22 @@ class HeathIcon extends StatefulWidget {
 
 class _HeathIconState extends State<HeathIcon> {
   final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit(BuildContext context, String value) {
+    final amount = int.tryParse(value);
+    if (amount != null) {
+      widget._characterService.changeHealth(
+          character: widget.player, delta: widget.type.delta(amount));
+    }
+    _controller.clear();
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +58,7 @@ class _HeathIconState extends State<HeathIcon> {
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.digitsOnly
                     ],
-                    onSubmitted: (value) => {
-                      widget._playerService.changeHealth(
-                          player: widget.player,
-                          delta: widget.type.delta(int.parse(value))),
-                      _controller.clear(),
-                      Navigator.of(context).pop()
-                    },
+                    onSubmitted: (value) => _submit(context, value),
                   ),
                 ),
               ),

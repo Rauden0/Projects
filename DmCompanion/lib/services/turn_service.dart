@@ -42,7 +42,7 @@ class TurnService extends BaseService<Turn> {
       turnId: turnId,
       actionId: actionId,
     );
-    _turnActionService.add(turnAction);
+    await _turnActionService.add(turnAction);
   }
 
   Future<Turn?> getTurnById(int turnId,String battleId) async {
@@ -57,7 +57,18 @@ class TurnService extends BaseService<Turn> {
     return collection
         .where('battleId', isEqualTo: battleId)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList()
+          ..sort((a, b) => a.turn.compareTo(b.turn)));
+  }
+
+  Future<void> deleteByBattleId(String battleId) async {
+    for (final turn in await getWhere('battleId', battleId)) {
+      for (final link in await _turnActionService.getWhere('turnId', turn.id)) {
+        await _actionService.deleteById(link.actionId);
+        await _turnActionService.delete(link);
+      }
+      await delete(turn);
+    }
   }
 
   Stream<List<Action>> streamByTurnId(String turnId) {

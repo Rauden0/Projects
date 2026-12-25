@@ -16,15 +16,15 @@ dependencies:
   rxdart: ^0.28.0
   popover: ^0.3.1
   firebase_auth: ^5.3.3
-  google_sign_in: ^5.2.1
-  uuid: ^4.2.0
-  file_picker:
+
+dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   build_runner: ^2.4.13
   json_serializable: ^6.9.0
   flutter_gen_runner: ^5.8.0
+  fake_cloud_firestore: ^3.1.0
 flutter:
   uses-material-design: true
   assets:

@@ -15,13 +15,13 @@ class TurnDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageTemplate(
       title: 'Turn Details',
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Turn ID: ${turn.turn}',
+              'Turn ${turn.turn + 1}',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 16.0),

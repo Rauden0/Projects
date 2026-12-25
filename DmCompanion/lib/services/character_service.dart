@@ -92,24 +92,28 @@ class CharacterService extends BaseService<Character> {
 
     await _turnService.addActionToTurn(battleId, action, turn);
 
-    if (attacker is Player) {
-      final updatedAttacker = attacker.copyWith(
+    if (attacker is Player && attacker.id == target.id) {
+      await _update(attacker.copyWith(
+        health: attacker.healthAfter(-damage),
         totalDamageDealt: attacker.totalDamageDealt + damage,
-      );
-      await _playerService.update(updatedAttacker);
+        totalDamageTaken: attacker.totalDamageTaken + damage,
+      ));
+      return;
+    }
+
+    if (attacker is Player) {
+      await _update(attacker.copyWith(
+        totalDamageDealt: attacker.totalDamageDealt + damage,
+      ));
     }
 
     if (target is Player) {
-      final updatedTarget = target.copyWith(
-        health: target.health - damage,
+      await _update(target.copyWith(
+        health: target.healthAfter(-damage),
         totalDamageTaken: target.totalDamageTaken + damage,
-      );
-      await _playerService.update(updatedTarget);
-    } else if (target is Enemy) {
-      final updatedTarget = target.copyWith(
-        health: target.health - damage,
-      );
-      await _enemyService.update(updatedTarget);
+      ));
+    } else {
+      await changeHealth(character: target, delta: -damage);
     }
   }
 
@@ -132,24 +136,43 @@ class CharacterService extends BaseService<Character> {
 
     await _turnService.addActionToTurn(battleId, action, turn);
 
-    if (healer is Player) {
-      final updatedHealer = healer.copyWith(
+    if (healer is Player && healer.id == target.id) {
+      await _update(healer.copyWith(
+        health: healer.healthAfter(health),
         totalHealingDone: healer.totalHealingDone + health,
-      );
-      await _playerService.update(updatedHealer);
+        totalHealingTaken: healer.totalHealingTaken + health,
+      ));
+      return;
+    }
+
+    if (healer is Player) {
+      await _update(healer.copyWith(
+        totalHealingDone: healer.totalHealingDone + health,
+      ));
     }
 
     if (target is Player) {
-      final updatedTarget = target.copyWith(
-        health: target.health + health,
+      await _update(target.copyWith(
+        health: target.healthAfter(health),
         totalHealingTaken: target.totalHealingTaken + health,
-      );
-      await _playerService.update(updatedTarget);
-    } else if (target is Enemy) {
-      final updatedTarget = target.copyWith(
-        health: target.health + health,
-      );
-      await _enemyService.update(updatedTarget);
+      ));
+    } else {
+      await changeHealth(character: target, delta: health);
     }
+  }
+
+  Future<void> changeHealth({
+    required Character character,
+    required int delta,
+  }) {
+    return _update(character.copyWith(health: character.healthAfter(delta)));
+  }
+
+  Future<void> _update(Character character) {
+    return switch (character) {
+      Player() => _playerService.update(character),
+      Enemy() => _enemyService.update(character),
+      _ => update(character),
+    };
   }
 }

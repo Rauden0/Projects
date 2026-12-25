@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tes/models/action.dart';
 import 'package:tes/models/battle.dart';
 import 'package:tes/models/character.dart';
 import 'package:tes/services/battle_service.dart';
 import 'package:tes/services/character_service.dart';
 import 'package:tes/services/ioc_container.dart';
+import 'package:tes/utils/turn_order.dart';
 import 'package:tes/widgets/battle/battle_order.dart';
 import 'package:tes/widgets/character/character_avatar.dart';
 import 'package:tes/widgets/handling_stream_builder.dart';
@@ -22,15 +24,15 @@ class BattlePage extends StatefulWidget {
 class _BattlePageState extends State<BattlePage> {
   final BattleService _battleService = get<BattleService>();
   final CharacterService _characterService = get<CharacterService>();
-  int roundCount = 1;
-  int turnCounter = 0;
 
   Future<void> _showParticipantDialog({
     required List<Character> participants,
     required ActionType actionType,
     required Character currentParticipant,
+    required int turn,
   }) async {
-    TextEditingController valueController = TextEditingController();
+    final valueController = TextEditingController();
+    int amount() => int.tryParse(valueController.text) ?? 0;
 
     final target = await showDialog<Character>(
       context: context,
@@ -46,6 +48,7 @@ class _BattlePageState extends State<BattlePage> {
                 child: TextField(
                   controller: valueController,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(
                     labelText: actionType == ActionType.attack
                         ? 'Attack Damage'
@@ -59,7 +62,7 @@ class _BattlePageState extends State<BattlePage> {
               ),
               ...participants.map((participant) {
                 return SimpleDialogOption(
-                  onPressed: valueController.text.isEmpty
+                  onPressed: amount() <= 0
                       ? null
                       : () {
                           Navigator.pop(context, participant);
@@ -74,22 +77,21 @@ class _BattlePageState extends State<BattlePage> {
       ),
     );
 
-    if (target != null && valueController.text.isNotEmpty) {
-      int amount = int.tryParse(valueController.text) ?? 0;
+    if (target != null) {
       if (actionType == ActionType.attack) {
         await _characterService.attack(
             battleId: widget.battleId,
             attacker: currentParticipant,
             target: target,
-            damage: amount,
-            turn: turnCounter);
+            damage: amount(),
+            turn: turn);
       } else if (actionType == ActionType.heal) {
         await _characterService.heal(
             battleId: widget.battleId,
             healer: currentParticipant,
             target: target,
-            health: amount,
-            turn: turnCounter);
+            health: amount(),
+            turn: turn);
       }
     }
   }
@@ -121,8 +123,11 @@ class _BattlePageState extends State<BattlePage> {
                         child: HandlingStreamBuilder(
                           stream: _characterService.streamByBattleId(battle.id),
                           builder: (context, participants) {
-                            Character currentParticipant =
-                                participants[turnCounter % participants.length];
+                            if (participants.isEmpty) {
+                              return Center(child: Text('No participants'));
+                            }
+                            final currentParticipant =
+                                participants[battle.turn % participants.length];
                             return _buildMainColumn(participants,
                                 currentParticipant, battle, context);
                           },
@@ -153,14 +158,13 @@ class _BattlePageState extends State<BattlePage> {
             if (constraints.maxHeight > 600)
               Flexible(
                 child: BattleOrder(
-                  players: participants,
+                  players: upcoming(battle.turn, participants),
                   orientation: Orientation.landscape,
-                  currentTurnIndex: turnCounter,
                 ),
               ),
             SizedBox(height: 16.0),
             Text(
-              "Round: $roundCount",
+              "Round: ${roundOf(battle.turn, participants.length)}",
               style: TextStyle(fontSize: 20),
             ),
             SizedBox(height: 8.0),
@@ -176,7 +180,8 @@ class _BattlePageState extends State<BattlePage> {
               child: CharacterAvatar(playerId: currentParticipant.id),
             ),
             SizedBox(height: 16.0),
-            _buildPlayerActions(context, participants, currentParticipant),
+            _buildPlayerActions(
+                context, participants, currentParticipant, battle.turn),
           ],
         );
       },
@@ -189,12 +194,8 @@ class _BattlePageState extends State<BattlePage> {
       children: [
         ElevatedButton.icon(
           onPressed: () {
-            setState(() {
-              turnCounter++;
-              if (turnCounter % participants.length == 0) {
-                roundCount++;
-              }
-            });
+            _battleService.update(
+                battle.copyWith(turn: nextTurn(battle.turn, participants)));
           },
           label: Text("Next Turn"),
           icon: Icon(Icons.arrow_forward),
@@ -216,6 +217,7 @@ class _BattlePageState extends State<BattlePage> {
     BuildContext context,
     List<Character> participants,
     Character currentParticipant,
+    int turn,
   ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -227,6 +229,7 @@ class _BattlePageState extends State<BattlePage> {
               participants: participants,
               actionType: ActionType.attack,
               currentParticipant: currentParticipant,
+              turn: turn,
             );
           },
           label: Text("Attack"),
@@ -239,6 +242,7 @@ class _BattlePageState extends State<BattlePage> {
               participants: participants,
               actionType: ActionType.heal,
               currentParticipant: currentParticipant,
+              turn: turn,
             );
           },
           label: Text("Heal"),

@@ -12,41 +12,49 @@ import 'package:tes/widgets/campaign/campaign_date_button.dart';
 import 'package:tes/widgets/campaign/campaign_detail_options.dart';
 import 'package:tes/widgets/character/character_list.dart';
 import 'package:tes/widgets/event/event_list.dart';
-import 'package:tes/widgets/handling_future_builder.dart';
 import 'package:tes/widgets/handling_stream_builder.dart';
 import 'package:tes/widgets/page_template.dart';
 
-class CampaignDetailPage extends StatelessWidget {
-  final _campaignService = get<CampaignService>();
-  final _playerService = get<PlayerService>();
-  final _battleService = get<BattleService>();
-
+class CampaignDetailPage extends StatefulWidget {
   final String campaignId;
 
   CampaignDetailPage({super.key, required this.campaignId});
 
   @override
-  Widget build(BuildContext context) {
-    return HandlingFutureBuilder(
-      allowNull: true,
-      future: _battleService.currentBattle(campaignId),
-      builder: (context, currentBattle) {
-        if (currentBattle != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            Navigator.push(context, MaterialPageRoute(builder: (context) {
-              return BattlePage(battleId: currentBattle.id);
-            }));
-          });
-        }
+  State<CampaignDetailPage> createState() => _CampaignDetailPageState();
+}
 
-        return _buildStreamBuilder(currentBattle);
-      },
+class _CampaignDetailPageState extends State<CampaignDetailPage> {
+  final _campaignService = get<CampaignService>();
+  final _playerService = get<PlayerService>();
+  final _battleService = get<BattleService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _resumeBattle();
+  }
+
+  Future<void> _resumeBattle() async {
+    final battle = await _battleService.currentBattle(widget.campaignId);
+    if (battle != null && mounted) {
+      _openBattle(battle);
+    }
+  }
+
+  void _openBattle(Battle battle) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BattlePage(battleId: battle.id),
+      ),
     );
   }
 
-  Widget _buildStreamBuilder(Battle? currentBattle) {
+  @override
+  Widget build(BuildContext context) {
     return HandlingStreamBuilder(
-      stream: _campaignService.streamById(campaignId),
+      stream: _campaignService.streamById(widget.campaignId),
       builder: (context, campaign) {
         if (campaign == null) {
           return PageTemplate(
@@ -66,17 +74,6 @@ class CampaignDetailPage extends StatelessWidget {
               builder: (context, players) {
                 return LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
-                    if (currentBattle != null) {
-                      ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(context,
-                              MaterialPageRoute(builder: (context) {
-                            return BattlePage(battleId: currentBattle.id);
-                          }));
-                        },
-                        child: Text('Continue battle'),
-                      );
-                    }
                     if (constraints.maxWidth > 800) {
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,6 +103,7 @@ class CampaignDetailPage extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         _buildDate(campaign),
+        _buildContinueButton(campaign),
         SizedBox(height: 32.0),
         ...(showPlayerListButton
             ? [
@@ -131,6 +129,25 @@ class CampaignDetailPage extends StatelessWidget {
                 ),
               ])
       ],
+    );
+  }
+
+  Widget _buildContinueButton(Campaign campaign) {
+    return HandlingStreamBuilder<Battle?>(
+      allowNull: true,
+      stream: _battleService.streamCurrentBattle(campaign.id),
+      builder: (context, battle) {
+        if (battle == null) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: ElevatedButton(
+            onPressed: () => _openBattle(battle),
+            child: Text('Continue battle'),
+          ),
+        );
+      },
     );
   }
 

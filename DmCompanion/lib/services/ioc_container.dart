@@ -22,12 +22,14 @@ class IoCContainer {
   static void setup() {
     final campaignPlayerService = CampaignPlayerService();
     final battlePlayerService = BattlePlayerService();
-    final battleService = BattleService();
     final enemyBattleService = EnemyBattleService();
     final enemyService = EnemyService(enemyBattleService);
     final turnActionService = TurnActionService();
     final actionService = ActionService();
     final turnService = TurnService(turnActionService, actionService);
+    final battleService =
+        BattleService(battlePlayerService, enemyBattleService, turnService);
+    final eventService = EventService(battleService);
     final playerService =
         PlayerService(campaignPlayerService, battlePlayerService);
     final authService = AuthService();
@@ -45,9 +47,10 @@ class IoCContainer {
     get.registerSingleton(playerService);
     get.registerSingleton(enemyBattleService);
     get.registerSingleton(campaignPlayerService);
-    get.registerSingleton(CampaignService(campaignPlayerService));
+    get.registerSingleton(CampaignService(
+        campaignPlayerService, battleService, eventService));
     get.registerSingleton(battleService);
-    get.registerSingleton(EventService(battleService));
+    get.registerSingleton(eventService);
     get.registerSingleton(battlePlayerService);
     get.registerSingleton(enemyService);
   }

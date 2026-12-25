@@ -38,6 +38,7 @@ class _ChooseOrderDialogState extends State<ChooseOrderDialog> {
   final _enemyBattleService = get<EnemyBattleService>();
 
   late List<Character> _orderedCharacters;
+  bool _isStarting = false;
 
   @override
   void initState() {
@@ -58,22 +59,31 @@ class _ChooseOrderDialogState extends State<ChooseOrderDialog> {
         children: [
           FilledButton.icon(
             icon: Icon(Icons.check),
-            onPressed: () async {
-              final battleId = await _addBattle(context);
-              Navigator.pop(context);
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => BattlePage(
-                    battleId: battleId,
-                  ),
-                ),
-              );
-            },
+            onPressed: _isStarting ? null : _startBattle,
             label: Text("Start Battle"),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _startBattle() async {
+    setState(() => _isStarting = true);
+    try {
+      final battleId = await _addBattle();
+      if (!mounted) return;
+      // close this dialog and the one with the battle details
+      Navigator.of(context)
+        ..pop()
+        ..pop()
+        ..push(
+          MaterialPageRoute(
+            builder: (context) => BattlePage(battleId: battleId),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _isStarting = false);
+    }
   }
 
   Widget _buildForm() {
@@ -98,7 +108,7 @@ class _ChooseOrderDialogState extends State<ChooseOrderDialog> {
     );
   }
 
-  Future<String> _addBattle(BuildContext context) async {
+  Future<String> _addBattle() async {
     final ref = await _battleService.add(
       Battle(
         id: '',
@@ -128,7 +138,6 @@ class _ChooseOrderDialogState extends State<ChooseOrderDialog> {
         );
       }
     }
-    Navigator.pop(context);
     return ref.id;
   }
 }
