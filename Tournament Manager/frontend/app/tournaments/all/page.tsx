@@ -1,6 +1,8 @@
 import { TournamentList } from "@/app/components/TournamentList";
 import { fetchAllTournaments } from "@/app/api/server/tournaments";
 
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
 
     const tournaments = await fetchAllTournaments();
@@ -8,9 +10,7 @@ export default async function Home() {
 
     return (
             <>
-                {tournaments &&
-                        <TournamentList managed={[]} followed={tournaments} attended={[]}/>
-                }
+                <TournamentList managed={[]} followed={tournaments} attended={[]}/>
             </>
     );
 }

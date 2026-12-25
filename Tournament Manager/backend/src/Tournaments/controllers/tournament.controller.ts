@@ -24,8 +24,12 @@ import {
 } from '../validationSchemas/validationSchemas';
 import { TournamentError, TournamentErrorType } from '../repositories/errors';
 
-function getErrorCode(error: TournamentError) {
-    switch (error.type) {
+function getErrorCode(error: Error) {
+    switch (error instanceof TournamentError ? error.type : TournamentErrorType.DatabaseError) {
+        case TournamentErrorType.Forbidden:
+            return 403;
+        case TournamentErrorType.Invalid:
+            return 400;
         case TournamentErrorType.Capacity:
             return 420;
         case TournamentErrorType.Timeout:
@@ -43,7 +47,7 @@ async function handleResponse(res: Response, result: Result<Tournament | Tournam
     if (result.isOk) {
         return res.status(200).json(result.value);
     }
-    return res.status(getErrorCode(new TournamentError(result.error.message,TournamentErrorType.DatabaseError))).json(result.error.message);
+    return res.status(getErrorCode(result.error)).json(result.error.message);
 }
 
 export async function getTournaments(req: Request, res: Response) {
@@ -62,7 +66,7 @@ export async function getTournaments(req: Request, res: Response) {
             res.status(200).json({
                 items: tournaments,
                 pagination: {
-                    currentPage: tournamentQuery.page,
+                    currentPage: Number(tournamentQuery.page) || 1,
                     totalPages: totalPagesResult.value,
                 },
             });
@@ -103,7 +107,8 @@ export async function updateTournament(req: Request, res: Response) {
     if (!request) return;
 
     const id = request.params.id!;
-    const result = await update(id, request.body);
+    const { adminSub, ...tournamentFields } = request.body;
+    const result = await update(id, adminSub, tournamentFields);
     await handleResponse(res, result);
 }
 
@@ -112,7 +117,7 @@ export async function deleteTournament(req: Request, res: Response) {
     if (!request) return;
 
     const tournamentId = request.params.id!;
-    const result = await deleteTournamentById(tournamentId);
+    const result = await deleteTournamentById(tournamentId, request.body.adminSub);
     await handleResponse(res, result);
 }
 
@@ -121,7 +126,7 @@ export async function createInviteLink(req: Request, res: Response) {
     if (!request) return;
 
     const tournamentId = request.params.id!;
-    const result = await createTournamentInviteLink(tournamentId);
+    const result = await createTournamentInviteLink(tournamentId, request.body.adminSub);
     await handleResponse(res, result);
 }
 

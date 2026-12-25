@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Result } from '@badrap/result';
 import { Node } from '@prisma/client';
 import { parseRequest } from '../../utils';
+import { NodeError, NodeErrorType } from '../repositories/errors';
 
 import { advance, getTotalPages, readNodeById, readPaged, } from '../repositories/node.repository';
 import {
@@ -10,11 +11,24 @@ import {
     UpdateNodeAdvanceSchema,
 } from '../validationSchemas/validationSchemas';
 
-async function handleResponse(res: Response, result: Result<Node | Node[] | null>, errCode: number) {
+function getErrorCode(error: Error) {
+    switch (error instanceof NodeError ? error.type : NodeErrorType.DatabaseError) {
+        case NodeErrorType.NotFound:
+            return 404;
+        case NodeErrorType.Forbidden:
+            return 403;
+        case NodeErrorType.Conflict:
+            return 409;
+        case NodeErrorType.DatabaseError:
+            return 500;
+    }
+}
+
+async function handleResponse(res: Response, result: Result<Node | Node[] | null>) {
     if (result.isOk) {
         return res.status(200).json(result.value);
     }
-    return res.status(errCode).json({ error: result.error.message });
+    return res.status(getErrorCode(result.error)).json({ error: result.error.message });
 }
 
 export async function getNodes(req: Request, res: Response) {
@@ -33,12 +47,12 @@ export async function getNodes(req: Request, res: Response) {
             res.status(200).json({
                 items: Nodes,
                 pagination: {
-                    currentPage: nodeQuery.page,
+                    currentPage: Number(nodeQuery.page) || 1,
                     totalPages: totalPagesResult.value,
                 },
             });
         } else {
-            await handleResponse(res, nodesResult, 404);
+            await handleResponse(res, nodesResult);
         }
     } catch (error) {
         res.status(500).json(error);
@@ -51,7 +65,7 @@ export async function getNodeById(req: Request, res: Response) {
     if (!request) return;
     const NodeSub = request.params.id;
     const result = await readNodeById(NodeSub);
-    await handleResponse(res, result, 404);
+    await handleResponse(res, result);
 }
 
 
@@ -59,6 +73,6 @@ export async function advanceNode(req: Request, res: Response) {
     const request = await parseRequest(UpdateNodeAdvanceSchema, req, res);
     if (!request) return;
     const id = request.params.id;
-    const result = await advance(id, request.body.id);
-    await handleResponse(res, result, 404);
+    const result = await advance(id, request.body.id, request.body.adminSub);
+    await handleResponse(res, result);
 }

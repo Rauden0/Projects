@@ -1,28 +1,24 @@
 "use client"
 
-import { patchUserToTournament } from "@/app/api/server/tournaments";
+import { joinTournament } from "@/app/api/server/tournaments";
 import { Button } from "@nextui-org/button";
 import React, { useState } from "react";
 
 export interface JoinButtonProps {
     inviteId: string;
-    userSub: string;
 }
 
 
-export function JoinButton({ inviteId, userSub }: JoinButtonProps) {
+export function JoinButton({ inviteId }: JoinButtonProps) {
     const [text, setText] = useState("Error")
     const [disabled, setDisabled] = useState(false);
     const [error, setError] = useState(false);
 
 
-    const handleClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
-        const status = await patchUserToTournament(inviteId, userSub)
+    const handleClick = async () => {
+        const status = await joinTournament(inviteId)
 
-        console.log("Status code: " + status);
-
-        if (status == 200) {
-        } else {
+        if (status !== 200) {
             setError(true)
             switch (status) {
                 case 420:
@@ -37,7 +33,10 @@ export function JoinButton({ inviteId, userSub }: JoinButtonProps) {
                 case 404:
                     setText("This link is not associated with any tournament");
                     break;
-                case 500:
+                case 401:
+                    setText("You need to be logged in");
+                    break;
+                default:
                     setText("The Server ran into an issue");
                     break;
             }

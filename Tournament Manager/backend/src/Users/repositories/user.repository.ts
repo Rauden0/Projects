@@ -4,17 +4,11 @@ import prisma from '../../client';
 import { UserError, UserErrorType } from './errors';
 import { DbResult } from '../../types';
 
-export interface UserData
-{
-    nickname?: string|undefined,
+export interface UserData {
+    nickname?: string | undefined,
     description?: string | undefined,
-    tournamentsManaged?: string[] | undefined,
-    tournamentsManagedIds?: string[] | undefined,
-    tournamentsFollowed?: string[] | undefined,
-    tournamentsFollowedIds?: string[] | undefined ,
-    tournamentsParticipatedIn?: string[] | undefined,
-    tournamentsParticipatedIds?: string[] | undefined
 }
+
 async function isDuplicate(userSub: string) {
     return prisma.user.findFirst({
         where: { sub: userSub },
@@ -42,10 +36,9 @@ const create = async (userData: User): DbResult<User | null> => {
 const update = async (userSub: string, userData:UserData): DbResult<User | null> => {
     try {
         const dataToUpdate = {
-            nickname: userData.nickname ?? "",
-            description: userData.description ?? "",
-            userData,
-        }
+            ...(userData.nickname !== undefined && { nickname: userData.nickname }),
+            ...(userData.description !== undefined && { description: userData.description }),
+        };
         const updatedUser = await prisma.user.update({
             where: { sub: userSub },
             data: dataToUpdate,
@@ -107,10 +100,8 @@ const readPaged = async (query: any): Promise<DbResult<User[]>> => {
 
 const getTotalPages = async (query: any): Promise<DbResult<number>> => {
     try {
-        const totalUsers = await prisma.user.count({
-            where: query.where,
-        });
-        const totalPages = Math.ceil(totalUsers / query.take);
+        const totalUsers = await prisma.user.count();
+        const totalPages = Math.ceil(totalUsers / (parseInt(query.limit, 10) || 10));
 
         return Result.ok<number, UserError>(totalPages);
     } catch (error) {

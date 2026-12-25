@@ -1,11 +1,7 @@
 import { z } from 'zod';
 
-const options = [
-    'Single Elimination',
-    'Double Elimination',
-    'Swiss Format',
-    'RoundRobin Format',
-];
+const isPowerOfTwo = (value: number) => Number.isInteger(Math.log2(value));
+
 export const Tournament = z.object({
     id: z.string().optional(),
     type: z.string().optional(),
@@ -26,13 +22,8 @@ export const Tournament = z.object({
 export const CreateTournamentSchema = z.object({
     body: z.object(
         {
-            format: z.union([
-                z.literal(options[0]),
-                z.literal(options[1]),
-                z.literal(options[2]),
-                z.literal(options[3]),
-            ]),
-            title: z.string(),
+            format: z.enum(['Single Elimination', 'RoundRobin Format']),
+            title: z.string().trim().min(1),
             description: z.string().optional(),
             startDate: z.string().datetime(),
             endDate: z.string().datetime(),
@@ -41,8 +32,14 @@ export const CreateTournamentSchema = z.object({
                 const numericValue = parseInt(value);
                 return numericValue % 2 == 0 && numericValue <= 32 && numericValue > 0;
             }, {
-                message: 'Capacity must be a valid integer between 0 and 32 and must be divisible by 2'
+                message: 'Capacity must be a valid integer between 2 and 32 and must be divisible by 2'
             })
+        }).refine(({ startDate, endDate }) => new Date(startDate) <= new Date(endDate), {
+            message: 'The tournament cannot end before it starts',
+            path: ['endDate'],
+        }).refine(({ format, capacity }) => format !== 'Single Elimination' || isPowerOfTwo(parseInt(capacity)), {
+            message: 'Single elimination needs a capacity of 2, 4, 8, 16 or 32',
+            path: ['capacity'],
         }),
 });
 
@@ -56,12 +53,16 @@ export const UpdateTournamentSchema = z.object({
         description: z.string().optional(),
         startDate: z.string().datetime().optional(),
         endDate: z.string().datetime().optional(),
+        adminSub: z.string(),
     })
 });
 
 export const DeleteTournamentSchema = z.object({
     params: z.object({
         id: z.string(),
+    }),
+    body: z.object({
+        adminSub: z.string(),
     }),
 });
 

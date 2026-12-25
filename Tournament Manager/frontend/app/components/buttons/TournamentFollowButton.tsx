@@ -5,29 +5,25 @@ import React, { useState } from "react";
 import { followTournament } from "@/app/api/server/user";
 
 interface TournamentFollowButtonProps {
-    userId?: string;
     tournamentId: string
+    initiallyFollowing: boolean
 }
 
 
-export function TournamentFollowButton({ userId, tournamentId }: TournamentFollowButtonProps) {
-    const [following, setFollowing] = useState(false)
+export function TournamentFollowButton({ tournamentId, initiallyFollowing }: TournamentFollowButtonProps) {
+    const [following, setFollowing] = useState(initiallyFollowing)
+
+    if (following) {
+        return (
+                <Button color={"success"}>
+                    You follow this tournament!
+                </Button>
+        )
+    }
 
     return (
-            <>
-                {userId && tournamentId && !following &&
-                        <Button color={"primary"} onClick={() => {
-                            setFollowing(true);
-                            followTournament(userId, tournamentId)
-                        }}>
-                            Follow this Tournament
-                        </Button>
-                }
-                {following &&
-                        <Button color={"success"}>
-                            You follow this tournament!
-                        </Button>
-                }
-            </>
+            <Button color={"primary"} onClick={async () => setFollowing(await followTournament(tournamentId))}>
+                Follow this Tournament
+            </Button>
     )
 }

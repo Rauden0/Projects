@@ -43,7 +43,7 @@ export async function getUsers(req: Request, res: Response) {
             res.status(200).json({
                 items: users,
                 pagination: {
-                    currentPage: userQuery.page,
+                    currentPage: Number(userQuery.page) || 1,
                     totalPages: totalPagesResult.value,
                 },
             });
@@ -84,10 +84,7 @@ export async function updateUser(req: Request, res: Response) {
 
 export async function deleteUser(req: Request, res: Response) {
     const parseResult = await parseRequest(DeleteUserSchema, req, res);
-    if (!parseResult) {
-        res.status(404).json({ message: 'User ID not provided or invalid.' });
-        return;
-    }
+    if (!parseResult) return;
 
     const userId = parseResult.params.id;
     const result = await deleteUserById(userId);
@@ -96,10 +93,7 @@ export async function deleteUser(req: Request, res: Response) {
 
 export async function followTournament(req: Request, res: Response) {
     const parseResult = await parseRequest(FollowTournamentSchema, req, res);
-    if (!parseResult) {
-        res.status(404).json({ message: 'User ID or Tournament ID not provided or invalid.' });
-        return;
-    }
+    if (!parseResult) return;
 
     const userSub = parseResult.params.id;
     const result = await follow(userSub, parseResult.body.id);

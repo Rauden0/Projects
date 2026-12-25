@@ -22,7 +22,7 @@ export default function LayoutNavbar() {
     const menuItems = [
         { label: "My Tournaments", href: "/tournaments" },
         { label: "Create Tournament", href: "/tournaments/create" },
-        { label: "My Profile", href: `/user/detail/${user?.sub}` },
+        { label: "My Profile", href: `/user/detail/${encodeURIComponent(user?.sub ?? "")}` },
         { label: "All Tournaments", href: `/tournaments/all` },];
 
     return (<>

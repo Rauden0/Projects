@@ -22,7 +22,7 @@ export default async function Home({ params }: { params: { id: string } }) {
                         </div>
                 }
                 {user &&
-                        <JoinButton userSub={user.sub} inviteId={params.id}/>
+                        <JoinButton inviteId={params.id}/>
                 }
             </div>
     );

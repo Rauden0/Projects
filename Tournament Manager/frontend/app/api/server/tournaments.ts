@@ -1,68 +1,80 @@
-'use server'
+"use server"
 
-
-import axios from "axios";
+import { getSession } from "@auth0/nextjs-auth0";
+import { api, messageOf, statusOf } from "@/app/api/server/client";
 import { InviteLink, TournamentCreateData, TournamentData } from "@/app/api/server/types";
 
-export async function createTournament(formData: TournamentCreateData) {
-    console.log(formData)
+const PAGE_SIZE = 100;
 
-    axios.post(process.env.API_URL + '/tournament', formData)
-        .then(console.log)
-        .catch(err => console.log(err))
+/** Returns an error message, or null when the tournament was created. */
+export async function createTournament(formData: TournamentCreateData): Promise<string | null> {
+    const session = await getSession();
+    if (!session) {
+        return "You need to be logged in.";
+    }
+
+    try {
+        await api.post("/tournament", { ...formData, adminSub: session.user.sub });
+        return null;
+    } catch (error) {
+        return messageOf(error);
+    }
 }
 
 
 export async function fetchTournament(id: string): Promise<TournamentData | null> {
-    return await axios.get(process.env.API_URL + `/tournament/${id}`)
-        .then(res => {
-            console.log(res.data);
-            return res.data
-        })
-        .catch(console.log)
+    try {
+        const response = await api.get<TournamentData>(`/tournament/${id}`);
+        return response.data;
+    } catch (error) {
+        console.error("Loading the tournament failed:", messageOf(error));
+        return null;
+    }
 }
 
 
-export async function fetchAllTournaments(): Promise<TournamentData[] | null> {
-    return await axios.get("http://localhost:8080" + `/tournament`)
-        .then(res => {
-            console.log(res.data.items);
-            return res.data.items
-        })
-        .catch(console.log)
+export async function fetchAllTournaments(): Promise<TournamentData[]> {
+    const tournaments: TournamentData[] = [];
+    try {
+        for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+            const { data } = await api.get("/tournament", { params: { page, limit: PAGE_SIZE } });
+            tournaments.push(...data.items);
+            totalPages = data.pagination.totalPages;
+        }
+    } catch (error) {
+        console.error("Loading the tournaments failed:", messageOf(error));
+    }
+    return tournaments;
 }
 
 
-export async function createInvite(id: string): Promise<InviteLink> {
-    return await axios.get(process.env.API_URL + `/tournament/invite/${id}`)
-        .then(res => {
-            console.log(res.data);
-            return res.data;
-        })
-        .catch(console.log)
+export async function createInvite(id: string): Promise<InviteLink | null> {
+    const session = await getSession();
+    if (!session) {
+        return null;
+    }
+
+    try {
+        const response = await api.post<InviteLink>(`/tournament/invite/${id}`, { adminSub: session.user.sub });
+        return { inviteId: response.data.inviteId };
+    } catch (error) {
+        console.error("Creating the invite failed:", messageOf(error));
+        return null;
+    }
 }
 
 
-export async function patchUserToTournament(inviteId: string, userSub: string): Promise<number | Error> {
-    return await axios.patch("http://localhost:8080" + `/tournament/join/${inviteId}`, { userSub: userSub })
-        .then(res => {
-            console.log(res);
-            return res.status;
-        })
-        .catch((err) => {
-            console.log(err.toJSON().status);
-            return err.toJSON().status
-        })
-}
+/** Adds the logged in user to the tournament and returns the HTTP status. */
+export async function joinTournament(inviteId: string): Promise<number> {
+    const session = await getSession();
+    if (!session) {
+        return 401;
+    }
 
-
-// @ts-ignore
-export async function patchTournament(id: string, formData: FormData): Promise<TournamentData> {
-
-}
-
-
-// @ts-ignore
-export async function deleteTournament(id: string): Promise<TournamentData> {
-
+    try {
+        const response = await api.patch(`/tournament/join/${inviteId}`, { userSub: session.user.sub });
+        return response.status;
+    } catch (error) {
+        return statusOf(error);
+    }
 }

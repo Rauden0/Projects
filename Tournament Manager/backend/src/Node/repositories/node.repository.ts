@@ -1,56 +1,55 @@
 import { Node } from '@prisma/client';
 import { Result } from '@badrap/result';
-import prisma from '../../client';
+import prisma, { withTransaction } from '../../client';
 import { NodeError, NodeErrorType } from './errors';
 import { DbResult } from '../../types';
 
-const advance = async (nodeId: string, userId: string): DbResult<Node | null> => {
+/** Records the winner of a match and moves them to the next one, if there is any. */
+const advance = async (nodeId: string, userSub: string, adminSub: string): DbResult<Node | null> => {
     try {
-        const currentNode = await prisma.node.findUnique({
-            where: { id: nodeId },
-            include: { users: true }
-        });
+        const updatedNode = await withTransaction(async (tx) => {
+            const currentNode = await tx.node.findUnique({
+                where: { id: nodeId },
+                include: { users: true, TournamentForAll: { include: { adminUsers: true } } }
+            });
 
-        if (!currentNode) {
-            return Result.err(new NodeError('Node not found.', NodeErrorType.NotFound));
-        }
-
-        if (currentNode.users.length !== 2) {
-            return Result.err(new NodeError('They are not both users on this node.', NodeErrorType.DatabaseError));
-        }
-
-        const nodeData = currentNode.users[1]?.sub === userId
-            ? { scoreA: 0, scoreB: 1, finished: true }
-            : { scoreA: 1, scoreB: 0, finished: true };
-
-        const updatedNode = await prisma.node.update({
-            where: { id: nodeId },
-            data: nodeData
-        });
-
-        const successorId = currentNode.successorId;
-        if (!successorId) {
-            return Result.err(new NodeError('No successor node found.', NodeErrorType.DatabaseError));
-        }
-
-        const succNode = await prisma.node.findUnique({
-            where: { id: successorId },
-            include: { users: true }
-        });
-
-        if (!succNode || succNode.users.length >= 2) {
-            return Result.err(new NodeError('Cannot advance, the successor node is full.', NodeErrorType.DatabaseError));
-        }
-
-        await prisma.node.update({
-            where: { id: successorId },
-            data: {
-                users: { connect: { sub: userId } }
+            if (!currentNode) {
+                throw new NodeError('Node not found.', NodeErrorType.NotFound);
             }
+            if (!currentNode.TournamentForAll?.adminUsers.some((admin) => admin.sub === adminSub)) {
+                throw new NodeError('Only an admin of the tournament can decide a match.', NodeErrorType.Forbidden);
+            }
+            if (currentNode.finished) {
+                throw new NodeError('The match has already been decided.', NodeErrorType.Conflict);
+            }
+            if (currentNode.users.length !== 2) {
+                throw new NodeError('They are not both users on this node.', NodeErrorType.Conflict);
+            }
+
+            const winnerIndex = currentNode.users.findIndex((user) => user.sub === userSub);
+            const winner = currentNode.users[winnerIndex];
+            if (!winner) {
+                throw new NodeError('The user does not play this match.', NodeErrorType.Conflict);
+            }
+
+            if (currentNode.successorId) {
+                await tx.node.update({
+                    where: { id: currentNode.successorId },
+                    data: { users: { connect: { id: winner.id } } }
+                });
+            }
+
+            return tx.node.update({
+                where: { id: nodeId },
+                data: { scoreA: winnerIndex === 0 ? 1 : 0, scoreB: winnerIndex === 1 ? 1 : 0, finished: true }
+            });
         });
 
         return Result.ok(updatedNode);
     } catch (err) {
+        if (err instanceof NodeError) {
+            return Result.err(err);
+        }
         console.error('Error advancing node:', err);
         return Result.err(new NodeError('Error moving user to successor node.', NodeErrorType.DatabaseError));
     }
@@ -96,10 +95,8 @@ const readPaged = async (query: any): DbResult<Node[]> => {
 
 const getTotalPages = async (query: any): DbResult<number> => {
     try {
-        const totalNodes = await prisma.node.count({
-            where: query.where
-        });
-        const totalPages = Math.ceil(totalNodes / (query.take || 10));
+        const totalNodes = await prisma.node.count();
+        const totalPages = Math.ceil(totalNodes / (parseInt(query.limit, 10) || 10));
 
         return Result.ok(totalPages);
     } catch (error) {

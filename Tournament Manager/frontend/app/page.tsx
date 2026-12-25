@@ -1,36 +1,10 @@
-import axios, { AxiosResponse } from "axios";
-import { getSession } from "@auth0/nextjs-auth0";
-import { fetchUser } from "@/app/api/server/user";
+import { fetchOrCreateCurrentUser } from "@/app/api/server/user";
 import { Button } from "@nextui-org/button";
 import { Link } from "@nextui-org/link";
 import React from "react";
 
-async function CreateUser(user: any) {
-    console.log(user)
-
-    if (user == null) {
-        return;
-    }
-
-    return axios.post(process.env.API_URL + `/user`, user)
-            .then((response: AxiosResponse) => {
-                const userData = response.data;
-                userData.lastLogin = new Date(userData.lastLogin);
-                userData.registerDate = new Date(userData.registerDate);
-                console.log(response.data)
-                return userData;
-            })
-            .catch((error: any) => {
-                console.log(error);
-            });
-}
-
-
 export default async function Page() {
-    const session = await getSession();
-
-    const userInfo = await CreateUser(session?.user);
-    const user = await fetchUser(session?.user.sub);
+    const user = await fetchOrCreateCurrentUser();
 
     return (
             <>
@@ -43,7 +17,7 @@ export default async function Page() {
                                 <Button as={Link} color={"primary"} href={"/tournaments"}>My Tournaments</Button>
                                 <Button as={Link} color={"secondary"} href={"/tournaments/create"}>Create
                                     Tournament</Button>
-                                <Button as={Link} color={"primary"} href={`/user/detail/${user.sub}`}>My
+                                <Button as={Link} color={"primary"} href={`/user/detail/${encodeURIComponent(user.sub)}`}>My
                                     Profile</Button>
                             </div>
                         </div>
@@ -57,7 +31,7 @@ export default async function Page() {
                             <div className="flex flex-col ">
                                 <h1 className={"text-6xl md:text-9xl font-bold"}>Welcome!</h1>
                                 <p className={"text-4xl md:text-6xl font-semibold"}>
-                                    Let's make and manage a tournament with us, <span
+                                    Let&apos;s make and manage a tournament with us, <span
                                         className="text-primary">FAST</span> and <span
                                         className="text-primary">EASY</span>!
                                 </p>

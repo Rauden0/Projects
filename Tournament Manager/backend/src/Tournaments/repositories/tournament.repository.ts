@@ -1,67 +1,100 @@
 import { Prisma, Tournament } from '@prisma/client';
 import { Result } from '@badrap/result';
-import prisma from '../../client';
+import { ObjectId } from 'mongodb';
+import prisma, { withTransaction } from '../../client';
 import { TournamentError, TournamentErrorType } from './errors';
 import { DbResult } from '../../types';
-import { readUserById } from "../../Users/repositories/user.repository";
-import { createRoundRobinNodes, createSingleEliminationNodes } from "../../Node/generation/generation";
+import {
+    buildRoundRobinNodes,
+    buildSingleEliminationNodes,
+    roundRobinTagsOfPlayer,
+} from "../../Node/generation/generation";
 import { v4 as uuidv4 } from 'uuid';
 import QueryString from "qs";
-import TournamentWhereInput = Prisma.TournamentWhereInput;
 
-export interface TournamentData
-{
+export interface TournamentData {
     capacity: number;
     title: string;
-    startDate: string;
-    endDate: string;
+    startDate: string | Date;
+    endDate: string | Date;
     format: string;
     description?: string;
+    status?: string;
 }
 
-export async function createNodeSystem(format: string, tournament: Tournament) {
+export type TournamentChanges = {
+    [Field in 'title' | 'description' | 'startDate' | 'endDate']?: string | undefined;
+};
+
+function buildNodes(tournamentId: string, format: string, capacity: number) {
     switch (format) {
         case "RoundRobin Format":
-            return await createRoundRobinNodes(tournament.id, tournament.capacity);
+            return buildRoundRobinNodes(tournamentId, capacity);
         case "Single Elimination":
-            return await createSingleEliminationNodes(0, 1, tournament.capacity / 2, tournament);
+            return buildSingleEliminationNodes(tournamentId, capacity);
         default:
             throw new Error("Unknown format");
     }
 }
 
-export async function create(tournamentData:TournamentData, adminSub: string): DbResult<Tournament | null> {
+/** Keeps the meaning of our own errors and hides the details of all the others. */
+function toFailure<T>(err: unknown, message: string): Result<T> {
+    if (err instanceof TournamentError) {
+        return Result.err<TournamentError, T>(err);
+    }
+    console.error(message, err);
+    return Result.err<TournamentError, T>(new TournamentError(message, TournamentErrorType.DatabaseError));
+}
+
+async function requireAdmin(tx: Prisma.TransactionClient, tournamentId: string, adminSub: string) {
+    const tournament = await tx.tournament.findUnique({
+        where: { id: tournamentId },
+        include: { adminUsers: true }
+    });
+    if (!tournament) {
+        throw new TournamentError('Tournament not found.', TournamentErrorType.NotFound);
+    }
+    if (!tournament.adminUsers.some((admin) => admin.sub === adminSub)) {
+        throw new TournamentError('Only an admin of the tournament can do this.', TournamentErrorType.Forbidden);
+    }
+}
+
+export async function create(tournamentData: TournamentData, adminSub: string): DbResult<Tournament | null> {
     try {
-        const tournament = await prisma.tournament.create({ data: tournamentData });
-        const node = await createNodeSystem(tournament.format, tournament);
-        if (node) {
-            await prisma.tournament.update({
-                where: { id: tournament.id },
-                data: { nodeId: node.id }
+        const admin = await findUser(adminSub);
+        if (!admin) {
+            throw new TournamentError('Error creating tournament. (User problem)', TournamentErrorType.NotFound);
+        }
+
+        const id = new ObjectId().toHexString();
+        const nodes = buildNodes(id, tournamentData.format, tournamentData.capacity);
+
+        const tournament = await withTransaction(async (tx) => {
+            // The unique index on nodeId allows only one tournament without a root node, so it is set right away.
+            await tx.tournament.create({
+                data: {
+                    ...tournamentData,
+                    id,
+                    nodeId: nodes[0]!.id,
+                    adminUsers: { connect: { id: admin.id } },
+                }
             });
-        }
+            await tx.node.createMany({ data: nodes });
 
-        const userResult = await readUserById(adminSub);
-
-        if (userResult.isOk && userResult.value) {
-            await update(tournament.id, { adminUsers: { connect: { id: userResult.value.id } } });
-        } else {
-            return Result.err(new TournamentError('Error creating tournament. (User problem)', TournamentErrorType.NotFound));
-        }
-
-        const resTournament = await prisma.tournament.findFirst({
-            where: { id: tournament.id },
-            include: {
-                rootNode: true,
-                adminUsers: true,
-                followers: true,
-                tournamentNodes: true,
-            }
+            return tx.tournament.findUnique({
+                where: { id },
+                include: {
+                    rootNode: true,
+                    adminUsers: true,
+                    followers: true,
+                    tournamentNodes: true,
+                }
+            });
         });
 
-        return Result.ok(resTournament);
+        return Result.ok(tournament);
     } catch (err) {
-        return Result.err(new TournamentError('Error creating tournament.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error creating tournament.');
     }
 }
 
@@ -84,50 +117,76 @@ export async function readTournamentsPaged(query: QueryString.ParsedQs): Promise
 
 export async function getTotalTournamentsPages(query: QueryString.ParsedQs): Promise<DbResult<number>> {
     try {
-        const filter: TournamentWhereInput | undefined = parseTournamentWhereInput(query.where);
-
-        if (filter == undefined)
-        {
-            throw new TournamentError("Invalid query", TournamentErrorType.DatabaseError);
-        }
-        const totalTournaments = await prisma.tournament.count({
-            where:filter
-        });
-        const take = parseInt(query.take as string, 10) || 10;
-        const totalPages = Math.ceil(totalTournaments / take);
-        return Result.ok(totalPages);
+        const totalTournaments = await prisma.tournament.count();
+        const pageSize = parseInt(String(query['limit']), 10) || 10;
+        return Result.ok(Math.ceil(totalTournaments / pageSize));
     } catch (error) {
         return Result.err(new TournamentError('Error calculating total tournament pages.', TournamentErrorType.DatabaseError));
     }
 }
 
-function parseTournamentWhereInput(input: string | string[] | QueryString.ParsedQs | QueryString.ParsedQs[] | undefined | Prisma.TournamentWhereInput): TournamentWhereInput | undefined {
-    if (typeof input === 'object' && input !== null) {
-        return input as TournamentWhereInput;
-    }
-    return undefined;
-}
-
-export async function update(tournamentId: string, tournamentData: any): DbResult<Tournament | null> {
+export async function update(
+    tournamentId: string,
+    adminSub: string,
+    changes: TournamentChanges
+): DbResult<Tournament | null> {
     try {
-        const updatedTournament = await prisma.tournament.update({
-            where: { id: tournamentId },
-            data: tournamentData,
+        const updatedTournament = await withTransaction(async (tx) => {
+            await requireAdmin(tx, tournamentId, adminSub);
+            const tournament = await tx.tournament.update({
+                where: { id: tournamentId },
+                data: {
+                    ...(changes.title !== undefined && { title: changes.title }),
+                    ...(changes.description !== undefined && { description: changes.description }),
+                    ...(changes.startDate !== undefined && { startDate: changes.startDate }),
+                    ...(changes.endDate !== undefined && { endDate: changes.endDate }),
+                },
+            });
+            if (tournament.endDate < tournament.startDate) {
+                throw new TournamentError('The tournament cannot end before it starts.', TournamentErrorType.Invalid);
+            }
+            return tournament;
         });
         return Result.ok(updatedTournament);
     } catch (err) {
-        return Result.err(new TournamentError('Error updating tournament.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error updating tournament.');
     }
 }
 
-export async function deleteTournamentById(tournamentId: string): DbResult<Tournament | null> {
+export async function deleteTournamentById(tournamentId: string, adminSub: string): DbResult<Tournament | null> {
     try {
-        const deletedTournament = await prisma.tournament.delete({
-            where: { id: tournamentId },
+        const deletedTournament = await withTransaction(async (tx) => {
+            await requireAdmin(tx, tournamentId, adminSub);
+
+            // MongoDB does not clean up relations by itself.
+            const nodes = await tx.node.findMany({ where: { tournamentId }, select: { id: true } });
+            const nodeIds = new Set(nodes.map((node) => node.id));
+            const players = await tx.user.findMany({
+                where: { tournamentsParticipatedIds: { has: tournamentId } },
+                select: { id: true, nodeIds: true }
+            });
+            for (const player of players) {
+                await tx.user.update({
+                    where: { id: player.id },
+                    data: { nodeIds: { set: player.nodeIds.filter((id) => !nodeIds.has(id)) } }
+                });
+            }
+            await tx.tournament.update({
+                where: { id: tournamentId },
+                data: { members: { set: [] }, followers: { set: [] }, adminUsers: { set: [] } }
+            });
+
+            const tournament = await tx.tournament.delete({ where: { id: tournamentId } });
+            await tx.node.updateMany({
+                where: { id: { in: [...nodeIds] } },
+                data: { predecessorNodeUser1Id: null, predecessorNodeUser2Id: null }
+            });
+            await tx.node.deleteMany({ where: { id: { in: [...nodeIds] } } });
+            return tournament;
         });
         return Result.ok(deletedTournament);
     } catch (err) {
-        return Result.err(new TournamentError('Error deleting tournament.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error deleting tournament.');
     }
 }
 
@@ -164,28 +223,29 @@ export async function readTournamentById(tournamentId: string): DbResult<Tournam
 
         return Result.ok(tournament);
     } catch (err) {
-        if (err instanceof TournamentError) {
-            return Result.err(err);
-        }
-        return Result.err(new TournamentError('Error retrieving tournament.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error retrieving tournament.');
     }
 }
 
-export async function createTournamentInviteLink(tournamentId: string): Promise<DbResult<Tournament | null>> {
+export async function createTournamentInviteLink(
+    tournamentId: string,
+    adminSub: string
+): DbResult<Tournament | null> {
     try {
-        const uuid = uuidv4();
-
-        const updatedTournament = await prisma.tournament.update({
-            where: { id: tournamentId },
-            data: {
-                inviteId: uuid,
-                inviteIdCreationTime: new Date().toISOString(),
-            },
+        const updatedTournament = await withTransaction(async (tx) => {
+            await requireAdmin(tx, tournamentId, adminSub);
+            return tx.tournament.update({
+                where: { id: tournamentId },
+                data: {
+                    inviteId: uuidv4(),
+                    inviteIdCreationTime: new Date().toISOString(),
+                },
+            });
         });
 
         return Result.ok(updatedTournament);
     } catch (err) {
-        return Result.err(new TournamentError('Error creating invite link.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error creating invite link.');
     }
 }
 
@@ -193,126 +253,87 @@ export async function connectUser(userSub: string, inviteId: string): DbResult<T
     try {
         const user = await findUser(userSub);
         if (!user) {
-            return Result.err(new TournamentError("User not found", TournamentErrorType.NotFound));
+            throw new TournamentError("User not found", TournamentErrorType.NotFound);
         }
 
-        const tournament = await findTournamentByInviteId(inviteId);
+        const tournament = await prisma.tournament.findFirst({ where: { inviteId } });
         if (!tournament) {
-            return Result.err(new TournamentError("No such link was created", TournamentErrorType.NotFound));
+            throw new TournamentError("No such link was created", TournamentErrorType.NotFound);
         }
 
         if (!isInviteValid(tournament.inviteIdCreationTime)) {
-            return Result.err(new TournamentError("The invite link is too old", TournamentErrorType.Timeout));
-        }
-
-        const isUserAlreadyMember = await isUserMemberOfTournament(user.id, tournament.id);
-        if (isUserAlreadyMember) {
-            return Result.err(new TournamentError("User is already a member of the tournament", TournamentErrorType.Duplicity));
-        }
-
-        const node = await connectUserToNode(user.id, tournament.id, tournament.format, tournament.membersIds.length);
-        if (!node) {
-            return Result.err(new TournamentError("Capacity has been reached", TournamentErrorType.Capacity));
+            throw new TournamentError("The invite link is too old", TournamentErrorType.Timeout);
         }
 
         await addMemberToTournament(user.id, tournament.id);
 
-        const updatedTournament = await findTournamentByInviteId(inviteId);
-        return Result.ok(updatedTournament);
+        return await readTournamentById(tournament.id);
     } catch (err) {
-        return Result.err(new TournamentError('Error connecting user to tournament.', TournamentErrorType.DatabaseError));
+        return toFailure(err, 'Error connecting user to tournament.');
     }
-}
-
-export async function isUserMemberOfTournament(userId: string, tournamentId: string): Promise<boolean> {
-    const tournament = await prisma.tournament.findUnique({
-        where: { id: tournamentId },
-        include: { members: { where: { id: userId } } }
-    });
-
-    return tournament!.members.length > 0 || false;
 }
 
 export async function findUser(userSub: string) {
     return prisma.user.findFirst({ where: { sub: userSub } });
 }
 
-export async function findTournamentByInviteId(inviteId: string) {
-    return prisma.tournament.findFirst({
-        where: { inviteId },
-        include: { tournamentNodes: true }
-    });
-}
-
-export function isInviteValid(inviteCreationTime?: Date| null): boolean {
-    if (inviteCreationTime == null)
-    {
+export function isInviteValid(inviteCreationTime?: Date | null): boolean {
+    if (inviteCreationTime == null) {
         return true;
     }
     const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
-    const currentTime = Date.now();
-    return inviteCreationTime && (currentTime - new Date(inviteCreationTime).getTime() <= FIVE_MINUTES_IN_MS);
+    return Date.now() - inviteCreationTime.getTime() <= FIVE_MINUTES_IN_MS;
 }
 
+/** Takes a free place in the tournament and puts the user into their first match (or all of them in round robin). */
 export async function addMemberToTournament(userId: string, tournamentId: string) {
-    await prisma.tournament.update({
-        where: { id: tournamentId },
-        data: { members: { connect: { id: userId } } }
-    });
-}
+    await withTransaction(async (tx) => {
+        const tournament = await tx.tournament.findUnique({ where: { id: tournamentId } });
+        if (!tournament) {
+            throw new TournamentError('Tournament not found.', TournamentErrorType.NotFound);
+        }
+        if (tournament.membersIds.includes(userId)) {
+            throw new TournamentError("User is already a member of the tournament", TournamentErrorType.Duplicity);
+        }
+        if (tournament.membersIds.length >= tournament.capacity) {
+            throw new TournamentError("Capacity has been reached", TournamentErrorType.Capacity);
+        }
 
-export async function connectUserToNode(userId: string, tournamentId: string, format: string, currentUserCount: number) {
-    switch (format) {
-        case "RoundRobin Format":
-            return await connectUserRoundRobin(userId, tournamentId, currentUserCount);
-        case "Single Elimination":
-            return await connectUserSingleElimination(userId, tournamentId);
-        default:
-            throw new Error("Unknown format");
-    }
-}
-
-export async function connectUserSingleElimination(userId: string, tournamentId: string) {
-    const nodes = await findNodesWithTwoOrFewerUsers(tournamentId);
-    const node = nodes.find(node => node.userIds.length < 2);
-
-    if (node) {
-        await prisma.node.update({
-            where: { id: node.id },
-            data: { userIds: { push: userId } }
+        // Written first, so that two users joining at once conflict here and cannot take the same place.
+        await tx.tournament.update({
+            where: { id: tournamentId },
+            data: { members: { connect: { id: userId } } }
         });
-    }
 
-    return node;
-}
-
-export async function connectUserRoundRobin(userId: string, tournamentId: string, currentUserCount: number) {
-    const targetNodes = await prisma.node.findMany({
-        where: {
-            tournamentId,
-            tag: {
-                contains: `${currentUserCount + 1}`
-            }
+        const playerNumber = tournament.membersIds.length + 1;
+        for (const nodeId of await findNodesForPlayer(tx, tournament, playerNumber)) {
+            await tx.node.update({
+                where: { id: nodeId },
+                data: { users: { connect: { id: userId } } }
+            });
         }
     });
-
-    for (const node of targetNodes) {
-        await prisma.node.update({
-            where: { id: node.id },
-            data: { userIds: { push: userId } }
-        });
-    }
-
-    return targetNodes[0];
 }
 
-export async function findNodesWithTwoOrFewerUsers(tournamentId: string) {
-    return prisma.node.findMany({
-        where: {
-            tournamentId,
-            predecessorNodeUser2: null,
-            predecessorNodeUser1: null
-        },
-        include: { users: true }
-    });
+async function findNodesForPlayer(
+    tx: Prisma.TransactionClient,
+    tournament: Tournament,
+    playerNumber: number
+): Promise<string[]> {
+    if (tournament.format === "RoundRobin Format") {
+        const nodes = await tx.node.findMany({
+            where: {
+                tournamentId: tournament.id,
+                tag: { in: roundRobinTagsOfPlayer(playerNumber, tournament.capacity) }
+            }
+        });
+        return nodes.map((node) => node.id);
+    }
+
+    const nodes = await tx.node.findMany({ where: { tournamentId: tournament.id } });
+    const freeNode = nodes.find((node) => !node.predecessorNodeUser1Id && node.userIds.length < 2);
+    if (!freeNode) {
+        throw new TournamentError("Capacity has been reached", TournamentErrorType.Capacity);
+    }
+    return [freeNode.id];
 }

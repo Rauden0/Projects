@@ -1,62 +1,79 @@
-import axios, { AxiosResponse } from 'axios';
+"use server"
+
+import { getSession } from "@auth0/nextjs-auth0";
+import { api, encodeId, messageOf, statusOf } from "@/app/api/server/client";
 import { UserData } from "@/app/api/server/types";
 
+export async function fetchUser(id: string | undefined): Promise<UserData | null> {
+    if (!id) {
+        return null;
+    }
 
-export async function fetchUser(id: string): Promise<UserData | null> {
-    return axios.get(process.env.API_URL + `/user/${id}`)
-        .then((response: AxiosResponse) => {
-            console.log(response.data)
-            return response.data as UserData;
-        })
-        .catch(error => {
-            console.log(error);
-            return null;
-        });
+    try {
+        const response = await api.get<UserData>(`/user/${encodeId(id)}`);
+        return response.data;
+    } catch (error) {
+        if (statusOf(error) !== 404) {
+            console.error("Loading the user failed:", messageOf(error));
+        }
+        return null;
+    }
 }
 
 
-export async function patchUser(id: string, formData: FormData): Promise<UserData> {
+/** Returns the logged in user and creates their account on the first visit. */
+export async function fetchOrCreateCurrentUser(): Promise<UserData | null> {
+    const session = await getSession();
+    if (!session) {
+        return null;
+    }
 
-    const jsonForm = { nickname: formData.get("nickname"), description: formData.get("description") };
-    console.log(id);
-    console.log(jsonForm);
+    const { sub, nickname, name, email } = session.user;
+    const existing = await fetchUser(sub);
+    if (existing) {
+        return existing;
+    }
 
-    return axios.patch("http://localhost:8080" + `/user/${id}`, jsonForm)
-        .then((response: AxiosResponse) => {
-            const userData: UserData = response.data;
-            userData.lastLogin = new Date(userData.lastLogin);
-            userData.registerDate = new Date(userData.registerDate);
-            return userData;
-        })
-        .catch((error: any) => {
-            throw new Error(error.message);
-        });
+    try {
+        const response = await api.post<UserData>("/user", { sub, nickname: nickname ?? name ?? "Player", email });
+        return response.data;
+    } catch (error) {
+        console.error("Creating the user failed:", messageOf(error));
+        return null;
+    }
 }
 
 
-export async function followTournament(userId: string, tournamentId: string): Promise<UserData> {
+/** Changes the profile of the logged in user. Returns an error message, or null on success. */
+export async function patchCurrentUser(formData: FormData): Promise<string | null> {
+    const session = await getSession();
+    if (!session) {
+        return "You need to be logged in.";
+    }
 
-    return axios.patch("http://localhost:8080" + `/user/follow/${userId}`, { id: tournamentId })
-        .then(res => {
-            console.log(res);
-            return res.status;
-        })
-        .catch((err) => {
-            console.log(err.toJSON().status);
-            return err.toJSON().status
-        })
+    try {
+        await api.patch(`/user/${encodeId(session.user.sub)}`, {
+            nickname: formData.get("nickname"),
+            description: formData.get("description"),
+        });
+        return null;
+    } catch (error) {
+        return messageOf(error);
+    }
 }
 
 
-export async function deleteUser(id: string): Promise<UserData> {
-    return axios.delete(process.env.API_URL + `/user/${id}`)
-        .then((response: AxiosResponse) => {
-            const userData: UserData = response.data;
-            userData.lastLogin = new Date(userData.lastLogin);
-            userData.registerDate = new Date(userData.registerDate);
-            return userData;
-        })
-        .catch((error: any) => {
-            throw new Error(error.message);
-        });
+export async function followTournament(tournamentId: string): Promise<boolean> {
+    const session = await getSession();
+    if (!session) {
+        return false;
+    }
+
+    try {
+        await api.patch(`/user/follow/${encodeId(session.user.sub)}`, { id: tournamentId });
+        return true;
+    } catch (error) {
+        console.error("Following the tournament failed:", messageOf(error));
+        return false;
+    }
 }

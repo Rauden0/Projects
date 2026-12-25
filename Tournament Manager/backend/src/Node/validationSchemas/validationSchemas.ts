@@ -14,6 +14,7 @@ export const UpdateNodeAdvanceSchema = z.object({
     }),
     body: z.object({
         id: z.string(),
+        adminSub: z.string(),
     }),
 });
 export const NodeRequestSchema = z.object({

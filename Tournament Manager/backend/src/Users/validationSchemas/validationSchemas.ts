@@ -29,14 +29,8 @@ export const UpdateUserSchema = z.object({
         id: z.string(),
     }),
     body: z.object({
-        nickname: z.string().optional(),
+        nickname: z.string().trim().min(1).optional(),
         description: z.string().optional(),
-        tournamentsManaged: z.array(z.string()).optional(),
-        tournamentsManagedIds: z.array(z.string()).optional(),
-        tournamentsFollowed: z.array(z.string()).optional(),
-        tournamentsFollowedIds: z.array(z.string()).optional(),
-        tournamentsParticipatedIn: z.array(z.string()).optional(),
-        tournamentsParticipatedIds: z.array(z.string()).optional(),
     }),
 });
 

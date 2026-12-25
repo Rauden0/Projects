@@ -7,8 +7,6 @@ import { Button } from "@nextui-org/button";
 
 const options = [
     'Single Elimination',
-    'Double Elimination',
-    'Swiss Format',
     'RoundRobin Format',
 ]
 

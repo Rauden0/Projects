@@ -6,7 +6,7 @@ import { getSession } from "@auth0/nextjs-auth0";
 import { fetchUser } from "@/app/api/server/user";
 import { TournamentList } from "@/app/components/TournamentList";
 
-const convertPipe = (str: string) => str.replace("|", "%7C");
+const formatDate = (date: string | null) => date ? new Date(date).toLocaleDateString("en-GB") : "unknown";
 
 export default async function Page({ params }: { params: { id: string } }) {
     const user = await fetchUser(params.id);
@@ -14,7 +14,7 @@ export default async function Page({ params }: { params: { id: string } }) {
     const managed = user?.tournamentsManaged;
     const followed = user?.tournamentsFollowed;
     const attended = user?.tournamentsParticipatedIn;
-    const isOwnProfile = session && convertPipe(session.user.sub as string) === params.id;
+    const isOwnProfile = session && session.user.sub === decodeURIComponent(params.id);
 
     return (
             <>{user &&
@@ -25,7 +25,7 @@ export default async function Page({ params }: { params: { id: string } }) {
                                 <br/> My name is {user.nickname}!
                             </h1>
                             {isOwnProfile &&
-                                    <Button as={Link} color={"warning"} href={`/user/edit/${session.user.sub}`}>
+                                    <Button as={Link} color={"warning"} href={`/user/edit/${params.id}`}>
                                         Edit
                                     </Button>
                             }
@@ -38,11 +38,11 @@ export default async function Page({ params }: { params: { id: string } }) {
                                         src="https://i.pravatar.cc/150?u=a04258a2462d826712d"/>
                                 <p>
                                     I am here since!
-                                    <br/>{user.registerDate.toString()}
+                                    <br/>{formatDate(user.registerDate)}
                                 </p>
                                 <p>
                                     I have been last seen!
-                                    <br/>{user.lastLogin.toString()}
+                                    <br/>{formatDate(user.lastLogin)}
                                 </p>
                             </div>
 

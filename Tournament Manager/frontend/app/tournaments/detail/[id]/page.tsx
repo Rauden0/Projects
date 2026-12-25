@@ -19,8 +19,7 @@ export default async function Page({ params }: { params: { id: string } }) {
     const session = await getSession();
     const user = await fetchUser(session?.user.sub)
 
-    const isAdmin = !!tournament?.adminUsers.find(admin => admin.sub == user?.sub);
-    // const isAdmin = true;
+    const isAdmin = !!tournament?.adminUsers.find(admin => admin.sub === user?.sub);
 
     return (
             <>
@@ -30,7 +29,9 @@ export default async function Page({ params }: { params: { id: string } }) {
                                 <h1 className={"text-center text-4xl font-bold"}>{tournament.title}</h1>
                                 <div className={"flex flex-col md:flex-row items-center text-center" +
                                         " justify-center gap-2"}>
-                                    <TournamentFollowButton tournamentId={tournament.id} userId={user?.sub}/>
+                                    {user && <TournamentFollowButton
+                                            tournamentId={tournament.id}
+                                            initiallyFollowing={user.tournamentsFollowed.some(({ id }) => id === tournament.id)}/>}
                                     <TournamentLink/>
                                     {isAdmin && <TournamentInviteLink id={params.id}/>}
                                 </div>

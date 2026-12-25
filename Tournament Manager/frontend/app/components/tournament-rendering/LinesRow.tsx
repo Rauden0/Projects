@@ -11,7 +11,7 @@ export function LinesRow({ nodeCount, capacity }: LinesProps) {
     return (
             <div className={"flex flex-col justify-around gap-y-12"}>
                 {Array.from({ length: chars }, (_, index) => (
-                        <div className={"flex flex-col text-end"}>
+                        <div key={index} className={"flex flex-col text-end"}>
                             <label key={0} className={"-mb-[2px]"}>{`┐`}</label>
                             {Array.from({ length: length }, (_, index) => (
                                     <label key={index} className={"-my-[2px]"}>{"│"}</label>

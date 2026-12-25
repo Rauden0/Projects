@@ -23,22 +23,20 @@ export interface TournamentData {
 
 export interface TournamentCreateData {
     title: string,
-    capacity: number,
+    capacity: string,
     format: string,
     description: string,
     startDate: string,
     endDate: string,
-    adminSub: string,
 }
 
 export interface UserData {
     sub: string;
     nickname: string;
-    password: string;
     email: string;
-    description: string;
-    lastLogin: Date;
-    registerDate: Date;
+    description: string | null;
+    lastLogin: string | null;
+    registerDate: string | null;
     tournamentsManaged: TournamentData[];
     tournamentsFollowed: TournamentData[];
     tournamentsParticipatedIn: TournamentData[];

@@ -15,6 +15,6 @@ tournamentRouter.get('/:id', getTournamentById);
 tournamentRouter.post('/', createTournament);
 tournamentRouter.patch('/:id', updateTournament);
 tournamentRouter.delete('/:id', deleteTournament);
-tournamentRouter.get('/invite/:id', createInviteLink);
+tournamentRouter.post('/invite/:id', createInviteLink);
 tournamentRouter.patch('/join/:inviteId', connectUserToTournament)
 export default tournamentRouter;

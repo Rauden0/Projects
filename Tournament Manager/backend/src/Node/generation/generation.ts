@@ -1,99 +1,64 @@
-import prisma from '../../client';
-import { Node, Tournament } from '@prisma/client';
+import { ObjectId } from 'mongodb';
+import { Prisma } from '@prisma/client';
 
-export async function createSingleEliminationNodes(
-    depth: number,
-    current: number,
-    totalCount: number,
-    tournament: Tournament,
-    left?: boolean,
-    parentNode?: Node
-): Promise<Node | null> {
-    if (totalCount <= 0) {
-        return null;
-    }
+type NewNode = Prisma.NodeCreateManyInput & { id: string };
 
-    try {
-        const nodeData = {
-            tag: 'idk',
-            depth,
-            finished: false,
-            scoreA: 0,
-            scoreB: 0,
-            ...(parentNode && { successorId: parentNode.id })
-        };
+const newNode = (tournamentId: string, tag: string, depth: number): NewNode => ({
+    id: new ObjectId().toHexString(),
+    tournamentId,
+    tag,
+    depth,
+    scoreA: 0,
+    scoreB: 0,
+    finished: false,
+});
 
-        const newNode = await prisma.node.create({
-            data: nodeData,
-        });
+/**
+ * Builds the whole bracket, level by level from the final (first item) to the first round.
+ * The capacity has to be a power of two.
+ */
+export function buildSingleEliminationNodes(tournamentId: string, capacity: number): NewNode[] {
+    const final = newNode(tournamentId, 'Final', 0);
+    const nodes = [final];
+    let level = [final];
 
-        await prisma.tournament.update({
-            where: { id: tournament.id },
-            data: {
-                tournamentNodes: {
-                    connect: { id: newNode.id }
-                }
-            }
-        });
-
-        if (parentNode) {
-            await prisma.node.update({
-                where: { id: parentNode.id },
-                data: left
-                    ? { predecessorNodeUser1Id: newNode.id }
-                    : { predecessorNodeUser2Id: newNode.id }
-            });
+    for (let depth = 1; level.length * 2 < capacity; depth++) {
+        const nextLevel: NewNode[] = [];
+        for (const parent of level) {
+            const first = newNode(tournamentId, `Round ${depth}`, depth);
+            const second = newNode(tournamentId, `Round ${depth}`, depth);
+            first.successorId = parent.id;
+            second.successorId = parent.id;
+            parent.predecessorNodeUser1Id = first.id;
+            parent.predecessorNodeUser2Id = second.id;
+            nextLevel.push(first, second);
         }
-
-        await Promise.all([
-            createSingleEliminationNodes(depth + 1, current * 2, totalCount - current, tournament, true, newNode),
-            createSingleEliminationNodes(depth + 1, current * 2, totalCount - current, tournament, false, newNode)
-        ]);
-
-        return newNode;
-    } catch (error) {
-        console.error('Error creating single elimination nodes:', error);
-        throw new Error('Failed to create single elimination nodes');
+        nodes.push(...nextLevel);
+        level = nextLevel;
     }
+
+    return nodes;
 }
 
-export async function createRoundRobinNodes(tournamentId: string, totalTeams: number): Promise<Node | null> {
-    if (totalTeams < 2) return null;
+const roundRobinTag = (first: number, second: number) => `Match ${first} vs ${second}`;
 
-    try {
-        let totalNodes = 0;
-        let newNode: Node | null = null;
-
-        for (let i = 0; i < totalTeams - 1; i++) {
-            for (let j = i + 1; j < totalTeams; j++) {
-                const nodeData  = {
-                    tag: `Match ${i + 1} vs ${j + 1}`,
-                    depth: totalNodes,
-                    scoreA: 0,
-                    scoreB: 0,
-                    finished: false,
-                    tournamentId: tournamentId
-                };
-
-                newNode = await prisma.node.create({
-                    data: nodeData,
-                });
-
-                await prisma.tournament.update({
-                    where: { id: tournamentId },
-                    data: {
-                        tournamentNodes: {
-                            connect: { id: newNode.id }
-                        }
-                    }
-                });
-
-                totalNodes++;
-            }
+/** Every player number (1..totalTeams) meets every other one exactly once. */
+export function buildRoundRobinNodes(tournamentId: string, totalTeams: number): NewNode[] {
+    const nodes: NewNode[] = [];
+    for (let first = 1; first < totalTeams; first++) {
+        for (let second = first + 1; second <= totalTeams; second++) {
+            nodes.push(newNode(tournamentId, roundRobinTag(first, second), nodes.length));
         }
-        return newNode;
-    } catch (error) {
-        console.error('Error creating round robin nodes:', error);
-        throw new Error('Failed to create round robin nodes');
     }
+    return nodes;
+}
+
+export function roundRobinTagsOfPlayer(player: number, totalTeams: number): string[] {
+    const tags: string[] = [];
+    for (let other = 1; other <= totalTeams; other++) {
+        if (other !== player) {
+            tags.push(roundRobinTag(Math.min(player, other), Math.max(player, other)));
+        }
+    }
+    return tags;
 }

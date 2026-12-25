@@ -3,35 +3,31 @@
 import FormatDropdown from "@/app/components/FormatDropdown";
 import { Input, Textarea } from "@nextui-org/input";
 import { Button } from "@nextui-org/button";
-import { useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { createTournament } from "@/app/api/server/tournaments";
-import { CalendarDate, RangeCalendar, RangeValue } from "@nextui-org/calendar";
+import { DateValue, RangeCalendar } from "@nextui-org/calendar";
 import { getLocalTimeZone, today } from "@internationalized/date";
 import { useUser } from "@auth0/nextjs-auth0/client";
 import { useRouter } from "next/navigation";
 
 
+const toIsoDate = (date: DateValue) => new Date(date.toString()).toISOString();
+
 export default function Home() {
-    const { user, error, isLoading } = useUser();
+    const { user, isLoading } = useUser();
     const router = useRouter()
+
+    const [error, setError] = useState<string | null>(null)
+    const [isSaving, setIsSaving] = useState(false)
 
     const [formData, setFormData] = useState({
         title: "",
-        capacity: 0,
+        capacity: "",
         format: "",
         description: "",
-        startDate: new Date().toISOString(),
-        endDate: new Date().toISOString(),
-        adminSub: user?.sub || "",
+        startDate: toIsoDate(today(getLocalTimeZone())),
+        endDate: toIsoDate(today(getLocalTimeZone()).add({ weeks: 1 })),
     });
-
-    useEffect(() => {
-        if (!isLoading) {
-            setFormData((prevFormData) => ({
-                ...prevFormData, adminSub: user?.sub || ""
-            }));
-        }
-    }, [isLoading, user]);
 
     const handleChange = (e: { target: { name: string; value: string; }; }) => {
         const { name, value } = e.target;
@@ -46,19 +42,25 @@ export default function Home() {
         }));
     };
 
-    const handleDateChange = (date: RangeValue<CalendarDate>) => {
+    const handleDateChange = (date: { start: DateValue, end: DateValue }) => {
         setFormData((prevFormData) => ({
             ...prevFormData,
-            startDate: new Date(date.start.toString()).toISOString(),
-            endDate: new Date(date.end.toString()).toISOString()
+            startDate: toIsoDate(date.start),
+            endDate: toIsoDate(date.end)
         }));
     };
 
-    const handleSubmit = (e: { preventDefault: () => void; }) => {
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
 
-        createTournament(formData).then(r => r);
-        router.push("http://localhost:3000/tournaments")
+        setIsSaving(true);
+        const failure = await createTournament(formData);
+        setIsSaving(false);
+        setError(failure);
+        if (!failure) {
+            router.push("/tournaments");
+            router.refresh();
+        }
     };
 
     return (
@@ -75,7 +77,9 @@ export default function Home() {
                         <Input
                                 label="Capacity"
                                 name="capacity"
-                                placeholder="1"
+                                placeholder="8"
+                                min={2}
+                                max={32}
                                 type="number"
                                 onChange={handleChange}
                         />
@@ -100,7 +104,8 @@ export default function Home() {
                             />
                         </div>
 
-                        <Button type="submit" color="success" isLoading={false}>
+                        {error && <p className="text-danger">{error}</p>}
+                        <Button type="submit" color="success" isLoading={isSaving}>
                             Submit
                         </Button>
                     </form>

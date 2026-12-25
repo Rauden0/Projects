@@ -18,6 +18,7 @@ export function TournamentList({ managed, followed, attended }: TournamentListPr
                                         <TournamentCard id={tournament.id}
                                                         key={tournament.id}
                                                         title={tournament.title}
+                                                        capacity={tournament.capacity}
                                                         description={tournament.description}
                                                         format={tournament.format}
                                                         isAdmin
@@ -33,6 +34,7 @@ export function TournamentList({ managed, followed, attended }: TournamentListPr
                                         <TournamentCard id={tournament.id}
                                                         key={tournament.id}
                                                         title={tournament.title}
+                                                        capacity={tournament.capacity}
                                                         description={tournament.description}
                                                         format={tournament.format}
                                         />
@@ -47,6 +49,7 @@ export function TournamentList({ managed, followed, attended }: TournamentListPr
                                         <TournamentCard id={tournament.id}
                                                         key={tournament.id}
                                                         title={tournament.title}
+                                                        capacity={tournament.capacity}
                                                         description={tournament.description}
                                                         format={tournament.format}
                                                         isAttending

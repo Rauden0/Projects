@@ -1,62 +1,7 @@
 import { faker } from '@faker-js/faker/locale/cz';
 import prisma from '../client';
-import { DbResult } from "../types";
 import { Tournament, User } from "@prisma/client";
-import { TournamentError, TournamentErrorType } from '../Tournaments/repositories/errors';
-import { Result } from '@badrap/result';
-import {
-    addMemberToTournament,
-    connectUserToNode,
-    createNodeSystem,
-    update
-} from "../Tournaments/repositories/tournament.repository";
-import { readUserById } from "../Users/repositories/user.repository";
-
-const create = async (tournamentData: {
-    endDate: Date;
-    format: string;
-    adminUsersIds: (string)[];
-    description: string;
-    title: string;
-    startDate: Date;
-    status: string;
-    capacity: number
-}, adminSub: string): DbResult<Tournament | null> => {
-    try {
-        const tournament = await prisma.tournament.create({ data: tournamentData });
-        const node = await createNodeSystem(tournamentData.format, tournament);
-
-        if (node) {
-            await prisma.tournament.update({
-                where: { id: tournament.id },
-                data: { nodeId: node.id }
-            });
-        }
-
-        const user: Result<User | null> = await readUserById(adminSub);
-
-        if (user.isOk && user.value) {
-            await update(tournament.id, { adminUsers: { connect: { id: user.value.id } } });
-        } else {
-            return Result.err<TournamentError, Tournament | null>(new TournamentError('Error creating tournament. (User problem)', TournamentErrorType.DatabaseError));
-        }
-
-        const resTournament = await prisma.tournament.findFirst({
-            where: { id: tournament.id },
-            include: {
-                rootNode: true,
-                adminUsers: true,
-                followers: true,
-                tournamentNodes: true,
-            }
-        });
-
-        return Result.ok<Tournament | null, TournamentError>(resTournament);
-    } catch (err) {
-        return Result.err<TournamentError, Tournament | null>(new TournamentError('Error creating tournament.', TournamentErrorType.DatabaseError));
-    }
-};
-
+import { addMemberToTournament, create } from "../Tournaments/repositories/tournament.repository";
 
 async function userSeeding() {
     return prisma.user.createMany({
@@ -97,7 +42,8 @@ const hardcodedDescriptions :string[] = [
     "This is the final battle of the year. Don't miss out!"
 ];
 
-async function tournamentSeeding(users: User[]) {
+async function tournamentSeeding(users: User[]): Promise<Tournament[]> {
+    const tournaments: Tournament[] = [];
     const capacities = [2, 4, 8, 16, 32];
     const formats = ["RoundRobin Format", "Single Elimination"];
     for (let i = 0; i < 10; i++) {
@@ -119,11 +65,14 @@ async function tournamentSeeding(users: User[]) {
             startDate: faker.date.recent(),
             endDate: faker.date.future(),
             capacity: faker.helpers.arrayElement(capacities),
-            adminUsersIds: [randomUser!.id],
         };
 
-        await create(tournamentData, randomUser!.sub);
+        const tournament = (await create(tournamentData, randomUser!.sub)).unwrap();
+        if (tournament) {
+            tournaments.push(tournament);
+        }
     }
+    return tournaments;
 }
 
 async function assignUsersToTournaments(users: User[], tournaments: Tournament[]) {
@@ -132,7 +81,6 @@ async function assignUsersToTournaments(users: User[], tournaments: Tournament[]
         const usersToAssign = faker.helpers.arrayElements(users, userCount);
         for (const user of usersToAssign) {
             await addMemberToTournament(user.id, tournament.id);
-            await connectUserToNode(user.id, tournament.id, "Single Elimination", tournament.membersIds.length);
         }
     }
 }
@@ -140,8 +88,7 @@ async function assignUsersToTournaments(users: User[], tournaments: Tournament[]
 async function main() {
     await userSeeding();
     const users = await prisma.user.findMany();
-    await tournamentSeeding(users);
-    const tournaments = await prisma.tournament.findMany();
+    const tournaments = await tournamentSeeding(users);
     await assignUsersToTournaments(users, tournaments);
 }
 

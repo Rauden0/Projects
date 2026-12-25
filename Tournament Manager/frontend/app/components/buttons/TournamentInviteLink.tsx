@@ -12,15 +12,13 @@ interface TournamentInviteLinkProps {
 
 
 export function TournamentInviteLink({ id }: TournamentInviteLinkProps) {
-    "use client"
-
-    const [link, setLink] = useState("")
-    const [isLoading, setIsLoading] = useState(true)
+    const [link, setLink] = useState<string | null>(null)
+    const [isLoading, setIsLoading] = useState(false)
 
     const generateInvite = async () => {
         setIsLoading(true);
-        const linkRes = await createInvite(id);
-        setLink(linkRes.inviteId);
+        const invite = await createInvite(id);
+        setLink(invite && `${window.location.origin}/tournaments/join/${invite.inviteId}`);
         setIsLoading(false);
     }
 
@@ -30,9 +28,11 @@ export function TournamentInviteLink({ id }: TournamentInviteLinkProps) {
                     <Button size={"lg"} color={"warning"} onClick={generateInvite}>Generate Invite</Button>
                 </PopoverTrigger>
                 <PopoverContent>
-                    {!isLoading &&
+                    {isLoading && <p>Creating the invite…</p>}
+                    {!isLoading && !link && <p>The invite could not be created.</p>}
+                    {!isLoading && link &&
                             <Snippet symbol="" variant="bordered" color={"warning"}>
-                                {"http://localhost:3000/tournaments/join/" + link}
+                                {link}
                             </Snippet>
                     }
                 </PopoverContent>

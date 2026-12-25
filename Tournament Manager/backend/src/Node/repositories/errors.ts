@@ -1,5 +1,7 @@
 export enum NodeErrorType {
     NotFound = 'NOT_FOUND',
+    Forbidden = 'FORBIDDEN',
+    Conflict = 'CONFLICT',
     DatabaseError = 'DATABASE_ERROR',
 }
 
