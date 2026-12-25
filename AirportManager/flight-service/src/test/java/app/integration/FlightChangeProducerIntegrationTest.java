@@ -13,6 +13,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Arrays;
 
@@ -32,6 +34,23 @@ public class FlightChangeProducerIntegrationTest {
 
     @Autowired
     private Environment env;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    void eventIsSentOnlyWhenTheTransactionCommits() {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.executeWithoutResult(status -> {
+            producer.sendFlightChange(FlightChangeEvent.deleteEvent(1L));
+            status.setRollbackOnly();
+        });
+        transaction.executeWithoutResult(status -> producer.sendFlightChange(FlightChangeEvent.deleteEvent(2L)));
+
+        FlightChangeEvent received = (FlightChangeEvent) jmsTemplate.receiveAndConvert("flight-changes-for-steward-service");
+        assertThat(received).isNotNull();
+        assertThat(received.flight().getId()).isEqualTo(2L);
+    }
 
     @Test
     void testFlightChangeProducerSendsMessage() {

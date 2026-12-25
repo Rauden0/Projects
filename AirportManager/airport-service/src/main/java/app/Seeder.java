@@ -48,7 +48,14 @@ public class Seeder implements CommandLineRunner {
                     .country("United States")
                     .build();
 
-            airportRepository.saveAll(List.of(airportA, airportB, airportC));
+            Airport airportD = Airport.builder()
+                    .name("ORD")
+                    .capacity(74)
+                    .city("Chicago")
+                    .country("United States")
+                    .build();
+
+            airportRepository.saveAll(List.of(airportA, airportB, airportC, airportD));
         }
         if (airplaneRepository.count() == 0 && seedData) {
             Airplane boeing = Airplane.builder()
@@ -72,7 +79,29 @@ public class Seeder implements CommandLineRunner {
                     .maximumTravelDistance(2800)
                     .build();
 
-            airplaneRepository.saveAll(List.of(boeing, airbus, embraer));
+            Airplane dreamliner = Airplane.builder()
+                    .name("Boeing 787")
+                    .type(AirplaneType.COMMERCIAL)
+                    .capacity(100)
+                    .maximumTravelDistance(13500)
+                    .build();
+
+            Airplane neo = Airplane.builder()
+                    .name("Airbus A321neo")
+                    .type(AirplaneType.COMMERCIAL)
+                    .capacity(100)
+                    .maximumTravelDistance(7400)
+                    .build();
+
+            Airplane bombardier = Airplane.builder()
+                    .name("Bombardier CRJ1000")
+                    .type(AirplaneType.REGIONAL)
+                    .capacity(100)
+                    .maximumTravelDistance(3000)
+                    .build();
+
+            // The seeded flights of flight-service use the airports 1 to 4 and the airplanes 1 to 6.
+            airplaneRepository.saveAll(List.of(boeing, airbus, embraer, dreamliner, neo, bombardier));
         }
 
     }

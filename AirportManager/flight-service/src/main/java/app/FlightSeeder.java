@@ -127,18 +127,19 @@ public class FlightSeeder implements CommandLineRunner {
         flightRepository.saveAll(List.of(flight1, flight2, flight3, flight4, flight5, flight6));
 
 
-        List<Airport> airports = airportRepository.saveAll(List.of(
+        airportRepository.saveAll(List.of(
                 Airport.builder().id(1L).build(),
                 Airport.builder().id(2L).build(),
                 Airport.builder().id(3L).build(),
                 Airport.builder().id(4L).build()
         ));
-        List<Airplane> airplanes = airplaneRepository.saveAll(List.of(
+        airplaneRepository.saveAll(List.of(
                 Airplane.builder().id(1L).build(),
                 Airplane.builder().id(2L).build(),
                 Airplane.builder().id(3L).build(),
                 Airplane.builder().id(4L).build(),
-                Airplane.builder().id(5L).build()
+                Airplane.builder().id(5L).build(),
+                Airplane.builder().id(6L).build()
         ));
 
     }

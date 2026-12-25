@@ -55,6 +55,21 @@ public class InitialDataProvider implements CommandLineRunner {
         f3.setArrivalTime(LocalDateTime.of(2025, 5, 3, 14, 0));
         f3.getStewards().addAll(List.of(s5, s6));
 
-        flightRepository.saveAll(List.of(f1, f2, f3));
+        Flight f4 = new Flight();
+        f4.setId(4L);
+        f4.setDepartureTime(LocalDateTime.of(2025, 5, 4, 9, 0));
+        f4.setArrivalTime(LocalDateTime.of(2025, 5, 4, 13, 0));
+
+        Flight f5 = new Flight();
+        f5.setId(5L);
+        f5.setDepartureTime(LocalDateTime.of(2025, 5, 5, 7, 30));
+        f5.setArrivalTime(LocalDateTime.of(2025, 5, 5, 10, 0));
+
+        Flight f6 = new Flight();
+        f6.setId(6L);
+        f6.setDepartureTime(LocalDateTime.of(2025, 5, 6, 15, 0));
+        f6.setArrivalTime(LocalDateTime.of(2025, 5, 6, 18, 0));
+
+        flightRepository.saveAll(List.of(f1, f2, f3, f4, f5, f6));
     }
 }

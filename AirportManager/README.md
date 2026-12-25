@@ -121,7 +121,7 @@ A **steward** is described by his first and last name.
 
 **Path**: [`airport-service`](airport-service)
 
-**Swagger UI**: http://localhost:8080/swagger-ui/index.html
+**Swagger UI**: http://localhost:8081/swagger-ui/index.html
 
 **DTO Class Diagram**:
 
@@ -137,7 +137,7 @@ The service is designed to be used in conjunction with other services, such as t
 
 **Path**: [`flight-service`](flight-service)
 
-**Swagger UI**: http://localhost:8079/swagger-ui/index.html
+**Swagger UI**: http://localhost:8080/swagger-ui/index.html
 
 **DTO Class Diagram**: ![Flight Service DTO Class Diagram](docs/flight_service_dto_diagram.png)
 
@@ -147,7 +147,7 @@ The service is designed to be used in conjunction with other services, such as t
 
 **Path**: [`steward-service`](steward-service)
 
-**Swagger UI**: http://localhost:8081/swagger-ui/index.html
+**Swagger UI**: http://localhost:8079/swagger-ui/index.html
 
 **DTO Class Diagram**:
 
