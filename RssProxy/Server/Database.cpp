@@ -136,8 +136,13 @@ QList<FeedInfo> Database::feedsByLabel(const QString& label) const
 {
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
-        "SELECT * FROM feeds WHERE ',' || labels || ',' LIKE :pat ORDER BY id"));
-    q.bindValue(QStringLiteral(":pat"), QLatin1String("%,") + label + QLatin1String(",%"));
+        "SELECT * FROM feeds WHERE ',' || labels || ',' LIKE :pat ESCAPE '\\' ORDER BY id"));
+    // `%` and `_` in the label mean themselves.
+    QString escaped = label;
+    escaped.replace(QLatin1String("\\"), QLatin1String("\\\\"))
+           .replace(QLatin1String("%"), QLatin1String("\\%"))
+           .replace(QLatin1String("_"), QLatin1String("\\_"));
+    q.bindValue(QStringLiteral(":pat"), QLatin1String("%,") + escaped + QLatin1String(",%"));
     QList<FeedInfo> list;
     if (!q.exec()) {
         qWarning("Database::feedsByLabel: %s", qPrintable(q.lastError().text()));

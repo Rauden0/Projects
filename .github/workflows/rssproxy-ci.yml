@@ -1,0 +1,53 @@
+name: RSS Proxy CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "RssProxy/**"
+      - ".github/workflows/rssproxy-ci.yml"
+  pull_request:
+    paths:
+      - "RssProxy/**"
+      - ".github/workflows/rssproxy-ci.yml"
+
+defaults:
+  run:
+    working-directory: RssProxy
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            host: windows
+            arch: win64_msvc2022_64
+          - os: ubuntu-latest
+            host: linux
+            arch: linux_gcc_64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.0"
+          host: ${{ matrix.host }}
+          target: desktop
+          arch: ${{ matrix.arch }}
+          modules: qtwebsockets qthttpserver
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+        env:
+          QT_QPA_PLATFORM: offscreen

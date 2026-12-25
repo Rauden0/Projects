@@ -170,6 +170,18 @@ private slots:
         QVERIFY(m_db->feedByUrl(url)->lastUpdate > 0);
         teardown();
     }
+
+    void feedsByLabel_wildcardsMatchThemselves()
+    {
+        setup();
+        m_db->addFeed(QStringLiteral("https://news.com/rss"), {QStringLiteral("news")}, 60);
+        m_db->addFeed(QStringLiteral("https://sale.com/rss"), {QStringLiteral("50%_off")}, 60);
+
+        QVERIFY(m_db->feedsByLabel(QStringLiteral("_ews")).isEmpty());
+        QVERIFY(m_db->feedsByLabel(QStringLiteral("%")).isEmpty());
+        QCOMPARE(m_db->feedsByLabel(QStringLiteral("50%_off")).size(), 1);
+        teardown();
+    }
 };
 
 QTEST_MAIN(tst_Database)

@@ -23,6 +23,12 @@ QHttpServerResponse HttpServer::jsonError(const QString& msg,
     return QHttpServerResponse(QJsonObject{{QStringLiteral("error"), msg}}, code);
 }
 
+// Decodes every percent sequence: a client that encodes the feed URL sends "https%3A%2F%2F".
+static QString queryValue(const QHttpServerRequest& req, const QString& name)
+{
+    return QUrlQuery(req.url()).queryItemValue(name, QUrl::FullyDecoded);
+}
+
 static QJsonObject feedToJson(const FeedInfo& f)
 {
     QJsonArray labels;
@@ -56,6 +62,13 @@ bool HttpServer::isAuthorized(const QHttpServerRequest& req) const
     return token == m_apiKey;
 }
 
+// Only browsers send Origin, and the server has no web page of its own: a write that carries it
+// comes from some website the user has open, not from the client.
+bool HttpServer::isFromWebsite(const QHttpServerRequest& req)
+{
+    return !req.value(QByteArray("Origin")).isEmpty();
+}
+
 
 QHttpServerResponse HttpServer::handleHealth(const QHttpServerRequest&)
 {
@@ -80,6 +93,9 @@ QHttpServerResponse HttpServer::handleAddFeed(const QHttpServerRequest& req)
     if (!isAuthorized(req))
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
+    if (isFromWebsite(req))
+        return jsonError(QStringLiteral("Requests from websites are not allowed"),
+                         QHttpServerResponse::StatusCode::Forbidden);
 
     const auto doc = QJsonDocument::fromJson(req.body());
     if (!doc.isObject())
@@ -99,8 +115,13 @@ QHttpServerResponse HttpServer::handleAddFeed(const QHttpServerRequest& req)
         return jsonError(QStringLiteral("'interval' must be > 0"));
 
     QStringList labels;
-    for (const auto& v : body.value(QStringLiteral("labels")).toArray())
-        labels.append(v.toString());
+    for (const auto& v : body.value(QStringLiteral("labels")).toArray()) {
+        const QString label = v.toString().trimmed();
+        // Labels are stored joined by commas.
+        if (label.isEmpty() || label.contains(u','))
+            return jsonError(QStringLiteral("'labels' must be non-empty and without commas"));
+        labels.append(label);
+    }
 
     if (m_db->feedByUrl(url))
         return jsonError(QStringLiteral("Feed already exists"),
@@ -123,7 +144,7 @@ QHttpServerResponse HttpServer::handleListFeeds(const QHttpServerRequest& req)
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
 
-    const QString label = QUrlQuery(req.url()).queryItemValue(QStringLiteral("label"));
+    const QString label = queryValue(req, QStringLiteral("label"));
     const QList<FeedInfo> feeds =
         label.isEmpty() ? m_db->allFeeds() : m_db->feedsByLabel(label);
 
@@ -139,7 +160,7 @@ QHttpServerResponse HttpServer::handleGetData(const QHttpServerRequest& req)
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
 
-    const QString url = QUrlQuery(req.url()).queryItemValue(QStringLiteral("url"));
+    const QString url = queryValue(req, QStringLiteral("url"));
     if (url.isEmpty())
         return jsonError(QStringLiteral("'url' query param is required"));
 
@@ -164,7 +185,7 @@ QHttpServerResponse HttpServer::handleGetState(const QHttpServerRequest& req)
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
 
-    const QString url = QUrlQuery(req.url()).queryItemValue(QStringLiteral("url"));
+    const QString url = queryValue(req, QStringLiteral("url"));
     if (url.isEmpty())
         return jsonError(QStringLiteral("'url' query param is required"));
 
@@ -189,8 +210,11 @@ QHttpServerResponse HttpServer::handleRemoveFeed(const QHttpServerRequest& req)
     if (!isAuthorized(req))
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
+    if (isFromWebsite(req))
+        return jsonError(QStringLiteral("Requests from websites are not allowed"),
+                         QHttpServerResponse::StatusCode::Forbidden);
 
-    const QString url = QUrlQuery(req.url()).queryItemValue(QStringLiteral("url"));
+    const QString url = queryValue(req, QStringLiteral("url"));
     if (url.isEmpty())
         return jsonError(QStringLiteral("'url' query param is required"));
 
@@ -210,6 +234,9 @@ QHttpServerResponse HttpServer::handleQuit(const QHttpServerRequest& req)
     if (!isAuthorized(req))
         return jsonError(QStringLiteral("Unauthorized"),
                          QHttpServerResponse::StatusCode::Unauthorized);
+    if (isFromWebsite(req))
+        return jsonError(QStringLiteral("Requests from websites are not allowed"),
+                         QHttpServerResponse::StatusCode::Forbidden);
 
     qCInfo(lcHttp) << "Shutdown requested via /quit";
     QMetaObject::invokeMethod(this, [this]() { emit stopRequested(); }, Qt::QueuedConnection);
@@ -271,7 +298,10 @@ HttpServer::HttpServer(const QString& host, quint16 port,
 bool HttpServer::listen()
 {
     m_tcpServer = new QTcpServer(this);
-    if (!m_tcpServer->listen(QHostAddress(m_host), m_port)) {
+    const QHostAddress address = m_host == QStringLiteral("localhost")
+        ? QHostAddress(QHostAddress::LocalHost) : QHostAddress(m_host);
+    // A null address would listen on every interface.
+    if (address.isNull() || !m_tcpServer->listen(address, m_port)) {
         qCCritical(lcHttp) << "Failed to listen on" << m_host << ":" << m_port
                            << "-" << m_tcpServer->errorString();
         return false;

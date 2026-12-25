@@ -56,12 +56,12 @@ Client\build\Release\Client.exe -H 127.0.0.1 -p 8080
 | `server` | `host` | `127.0.0.1` | Bind address |
 | `server` | `port` | `8080` | Listen port |
 | `database` | `path` | `rss_proxy.db` | SQLite file |
-| `security` | `apiKey` | *(empty)* | API key; required when binding to `0.0.0.0` |
+| `security` | `apiKey` | *(empty)* | API key; required when listening on anything but loopback |
 | `scheduler` | `intervalMs` | `10000` | Poll tick interval |
 | `scheduler` | `maxConcurrent` | `8` | Max parallel fetches |
 | `fetch` | `timeoutMs` | `30000` | Per-request timeout |
 | `fetch` | `maxResponseBytes` | `5242880` | Max cached payload (5 MiB) |
-| `fetch` | `allowLocalhost` | `false` | Allow loopback/private URLs |
+| `fetch` | `allowLocalhost` | `false` | Allow loopback URLs |
 
 Pass the API key to the client with `-k <key>` or send `Authorization: Bearer <key>` / `X-Api-Key: <key>`.
 
@@ -86,7 +86,8 @@ Full examples: [Server/README.md](Server/README.md).
 
 - **Default bind is localhost** — safe for development.
 - **Set `apiKey`** before exposing the service on a network interface.
-- **SSRF protection** rejects private IP ranges and `localhost` unless `allowLocalhost=true`.
+- **SSRF protection** rejects private and reserved IP ranges, also after DNS and on every redirect, and `localhost` unless `allowLocalhost=true`.
+- **No writes from websites**: requests with an `Origin` header cannot add or remove feeds or stop the server.
 - **Response size cap** prevents unbounded memory use from malicious feeds.
 
 ## Logging

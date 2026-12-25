@@ -2,6 +2,9 @@
 
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QUrl>
+
+#include <functional>
 
 class FeedFetcher : public QObject
 {
@@ -19,6 +22,11 @@ signals:
     void feedFetched(const QString& url, const QByteArray& data, bool success);
 
 private:
+    // Calls `done` with an error, empty when the URL and every address it resolves to may be
+    // fetched.
+    void checkUrl(const QUrl& url, std::function<void(const QString&)> done);
+    void download(const QString& url);
+
     QNetworkAccessManager m_nam;
     int                   m_fetchTimeoutMs;
     int                   m_maxResponseBytes;

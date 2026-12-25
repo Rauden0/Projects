@@ -24,9 +24,12 @@ public:
     explicit Http(quint16 port)
         : m_base(QStringLiteral("http://127.0.0.1:%1").arg(port)) {}
 
-    Response post(const QString& path, const QByteArray& body = {})
+    Response post(const QString& path, const QByteArray& body = {},
+                  const QByteArray& origin = {})
     {
         QNetworkRequest req(QUrl(m_base + path));
+        if (!origin.isEmpty())
+            req.setRawHeader("Origin", origin);
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         return exec(m_nam.post(req, body));
     }
@@ -284,6 +287,29 @@ private slots:
     {
         auto r = m_http->del(QStringLiteral("/feeds"));
         QCOMPARE(r.status, 400);
+    }
+
+    void getState_encodedUrl_isFound()
+    {
+        const char url[] = "https://example.com/my%20feed?a=1&b=2";
+        m_http->post(QStringLiteral("/feeds"), addBody(url, 60));
+        auto r = m_http->get(QStringLiteral("/feeds/state"),
+                              QStringLiteral("url=")
+                                  + QString::fromLatin1(QUrl::toPercentEncoding(QLatin1String(url))));
+        QCOMPARE(r.status, 200);
+    }
+
+    void addFeed_labelWithComma_returns400()
+    {
+        auto r = m_http->post(QStringLiteral("/feeds"), addBody(kUrl, 60, {QStringLiteral("a,b")}));
+        QCOMPARE(r.status, 400);
+    }
+
+    void writesFromWebsites_return403()
+    {
+        auto r = m_http->post(QStringLiteral("/feeds"), addBody(kUrl, 60), "https://evil.example");
+        QCOMPARE(r.status, 403);
+        QCOMPARE(m_http->post(QStringLiteral("/quit"), {}, "https://evil.example").status, 403);
     }
 };
 

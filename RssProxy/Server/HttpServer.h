@@ -26,6 +26,7 @@ private:
     void setupRoutes();
 
     bool isAuthorized(const QHttpServerRequest& req) const;
+    static bool isFromWebsite(const QHttpServerRequest& req);
 
     QHttpServerResponse handleHealth    (const QHttpServerRequest& req);
     QHttpServerResponse handleReady     (const QHttpServerRequest& req);

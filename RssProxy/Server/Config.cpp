@@ -1,6 +1,7 @@
 #include "Config.h"
 
 #include <QFile>
+#include <QHostAddress>
 #include <QSettings>
 
 static QString iniSavePath(const QString& iniPath)
@@ -48,10 +49,16 @@ bool Config::isValid(QString* error) const
             *error = QStringLiteral("max response size must be at least 1024 bytes");
         return false;
     }
-    if (host == QStringLiteral("0.0.0.0") && apiKey.isEmpty()) {
+    const bool isLocalhost = host == QStringLiteral("localhost");
+    if (!isLocalhost && QHostAddress(host).isNull()) {
+        if (error)
+            *error = QStringLiteral("server host must be an IP address or localhost");
+        return false;
+    }
+    if (!isLocalhost && !QHostAddress(host).isLoopback() && apiKey.isEmpty()) {
         if (error)
             *error = QStringLiteral(
-                "binding to 0.0.0.0 requires security/apiKey to be configured");
+                "listening beyond this computer requires security/apiKey to be configured");
         return false;
     }
     return true;
@@ -62,7 +69,9 @@ Config Config::load(const QString& iniPath)
     QSettings s(iniLoadPath(iniPath), QSettings::IniFormat);
     Config c;
     c.host   = s.value(QStringLiteral("server/host"),   c.host).toString();
-    c.port   = static_cast<quint16>(s.value(QStringLiteral("server/port"), c.port).toUInt());
+    // Out of range is 0, which isValid refuses, instead of wrapping to another port.
+    const uint port = s.value(QStringLiteral("server/port"), c.port).toUInt();
+    c.port   = port <= 65535 ? static_cast<quint16>(port) : 0;
     c.dbPath = s.value(QStringLiteral("database/path"), c.dbPath).toString();
 
     c.apiKey = s.value(QStringLiteral("security/apiKey"), c.apiKey).toString();

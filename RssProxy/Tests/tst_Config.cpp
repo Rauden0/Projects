@@ -76,6 +76,32 @@ private slots:
         QVERIFY(!c.isValid(&err));
         QVERIFY(!err.isEmpty());
     }
+
+    void isValid_requiresApiKeyBeyondThisComputer()
+    {
+        for (const char* host : {"::", "192.168.1.10"}) {
+            Config c;
+            c.host = QLatin1String(host);
+            QVERIFY(!c.isValid());
+            c.apiKey = QStringLiteral("key");
+            QVERIFY(c.isValid());
+        }
+        for (const char* host : {"127.0.0.1", "::1", "localhost"}) {
+            Config c;
+            c.host = QLatin1String(host);
+            QVERIFY(c.isValid());
+        }
+    }
+
+    void load_portOutOfRange_isInvalid()
+    {
+        QTemporaryFile f;
+        QVERIFY(f.open());
+        f.write("[server]\nport = 65616\n");
+        f.close();
+
+        QVERIFY(!Config::load(f.fileName()).isValid());
+    }
 };
 
 QTEST_MAIN(tst_Config)

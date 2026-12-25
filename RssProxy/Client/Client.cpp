@@ -34,6 +34,12 @@ static QByteArray syncExec(QNetworkReply* reply)
     return data;
 }
 
+// addQueryItem keeps percent sequences as they are, so a URL with "%20" or "&" goes encoded.
+static QString encoded(const QString& value)
+{
+    return QString::fromLatin1(QUrl::toPercentEncoding(value));
+}
+
 void Client::applyAuth(QNetworkRequest& req) const
 {
     if (!m_apiKey.isEmpty())
@@ -45,7 +51,7 @@ QString Client::buildUrl(const QString& path, const QUrlQuery& query) const
     QUrl url(m_baseUrl + path);
     if (!query.isEmpty())
         url.setQuery(query);
-    return url.toString();
+    return url.toString(QUrl::FullyEncoded);
 }
 
 QByteArray Client::post(const QString& path, const QByteArray& json)
@@ -121,7 +127,7 @@ void Client::cmdList(const QStringList& args)
 {
     QUrlQuery query;
     if (!args.isEmpty())
-        query.addQueryItem(QStringLiteral("label"), args[0]);
+        query.addQueryItem(QStringLiteral("label"), encoded(args[0]));
     prettyPrint(get(QStringLiteral("/feeds"), query));
 }
 
@@ -129,7 +135,7 @@ void Client::cmdGet(const QStringList& args)
 {
     if (args.isEmpty()) { m_out << "Usage: get <url>\n"; return; }
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("url"), args[0]);
+    query.addQueryItem(QStringLiteral("url"), encoded(args[0]));
     const QByteArray data = get(QStringLiteral("/feeds/data"), query);
     m_out << data << Qt::endl;
 }
@@ -138,7 +144,7 @@ void Client::cmdState(const QStringList& args)
 {
     if (args.isEmpty()) { m_out << "Usage: state <url>\n"; return; }
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("url"), args[0]);
+    query.addQueryItem(QStringLiteral("url"), encoded(args[0]));
     prettyPrint(get(QStringLiteral("/feeds/state"), query));
 }
 
@@ -146,7 +152,7 @@ void Client::cmdRemove(const QStringList& args)
 {
     if (args.isEmpty()) { m_out << "Usage: remove <url>\n"; return; }
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("url"), args[0]);
+    query.addQueryItem(QStringLiteral("url"), encoded(args[0]));
     prettyPrint(del(QStringLiteral("/feeds"), query));
 }
 

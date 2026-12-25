@@ -38,6 +38,11 @@ add_executable(tst_UrlValidator tst_UrlValidator.cpp)
 target_link_libraries(tst_UrlValidator PRIVATE rssproxy_core Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tst_UrlValidator COMMAND tst_UrlValidator)
 
+# ── tst_FeedFetcher ───────────────────────────────────────────────────────────
+add_executable(tst_FeedFetcher tst_FeedFetcher.cpp)
+target_link_libraries(tst_FeedFetcher PRIVATE rssproxy_core Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tst_FeedFetcher COMMAND tst_FeedFetcher)
+
 # ── tst_HttpServer ────────────────────────────────────────────────────────────
 add_executable(tst_HttpServer tst_HttpServer.cpp)
 target_link_libraries(tst_HttpServer PRIVATE rssproxy_core Qt${QT_VERSION_MAJOR}::Test)
@@ -46,7 +51,7 @@ add_test(NAME tst_HttpServer COMMAND tst_HttpServer)
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/6.8.0/msvc2022_64/bin")
     set(_qt_bin "${CMAKE_CURRENT_SOURCE_DIR}/6.8.0/msvc2022_64/bin")
     set(_qt_plugins "${CMAKE_CURRENT_SOURCE_DIR}/6.8.0/msvc2022_64/plugins")
-    foreach(_test tst_Config tst_Database tst_UrlValidator tst_HttpServer)
+    foreach(_test tst_Config tst_Database tst_UrlValidator tst_FeedFetcher tst_HttpServer)
         set_tests_properties(${_test} PROPERTIES
             ENVIRONMENT "QT_PLUGIN_PATH=${_qt_plugins}"
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_qt_bin}"
