@@ -26,7 +26,8 @@ public partial class Note : Area3D, IInteractable
 
 	public void Interact(Node3D interacter, params Variant[] args)
 	{
-		// There should be some mutex mechanism to prevent multiple starts.
+		// The key that closes the note must not open it again
+		if (_isFrozen || IsQueuedForDeletion()) return;
 
 		_interactorLocation = interacter.GlobalTransform.Origin;
 		_adjustedPosition = _interactorLocation - interacter.GetNode<Camera3D>("Camera3D")

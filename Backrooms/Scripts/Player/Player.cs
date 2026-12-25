@@ -85,7 +85,7 @@ public partial class Player : CharacterBody3D
 			GetNode<SpotLight3D>("Head/Camera3D/SpotLight3D").Visible =  !GetNode<SpotLight3D>("Head/Camera3D/SpotLight3D").Visible;
 		}
 
-		if (Input.IsActionPressed("sprint") && Stamina > 0 && _exhaustion <= 0)
+		if (Input.IsActionPressed("sprint") && direction != Vector3.Zero && Stamina > 0 && _exhaustion <= 0)
 		{
 			currentSpeed = Speed * 1.5f;
 			Stamina = Mathf.Max(Stamina - StaminaDrain * (float)delta, 0);

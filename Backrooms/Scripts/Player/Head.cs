@@ -7,6 +7,7 @@ public partial class Head : Node3D
 {
 	private FastNoiseLite _noise;
 	private double _time;
+	private double _bobbingPhase;
 	private Vector3 _origin;
 
 	// Nodes
@@ -72,14 +73,16 @@ public partial class Head : Node3D
 		Position = new Vector3(_origin.X + xNoise, _origin.Y + yNoise, _origin.Z);
 	}
 
-	private void AddBobbing()
+	private void AddBobbing(double delta)
 	{
 		// Excludes the Y axis because we don't need head bobbing when falling
 		var xzVelocity = new Vector2(_player.Velocity.X, _player.Velocity.Z).Length();
+		// Summed up, so that a change of speed does not make the head jump
+		_bobbingPhase += xzVelocity * BobbingFrequency * delta;
 
 		// Two functions what when combined make an infinity shape. The 2 there is a constant for proper shape.
-		var xBob = (float)Math.Cos(xzVelocity * BobbingFrequency * _time) * BobbingAmplitude;
-		var yBob = (float)Math.Sin(xzVelocity * BobbingFrequency * _time * 2) * BobbingAmplitude;
+		var xBob = (float)Math.Cos(_bobbingPhase) * BobbingAmplitude;
+		var yBob = (float)Math.Sin(_bobbingPhase * 2) * BobbingAmplitude;
 
 		Position = new Vector3(Position.X + xBob, Position.Y + yBob, Position.Z);
 	}
@@ -88,6 +91,6 @@ public partial class Head : Node3D
 	{
 		_time += delta;
 		AddSway();
-		AddBobbing();
+		AddBobbing(delta);
 	}
 }

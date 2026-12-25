@@ -71,7 +71,9 @@ public partial class BackroomsGenerator : Node3D
 		//Console.WriteLine("PlayerX{0},PlayerZ{1}",PlayerX,PlayerZ);
 		foreach (var (DirX, DirZ) in
 				 Positions.Keys.ToList())
-			if (new Vector2(DirX, DirZ).DistanceTo(new Vector2(PlayerX, PlayerZ)) > RenderDistanceInBlocks * BlockDepth)
+			// Only what lies outside of the generated rectangle, or it would come back as another room
+			if (Math.Abs(DirX - PlayerX) > (RenderDistanceInBlocks + 2) * BlockWidth ||
+			    Math.Abs(DirZ - PlayerZ) > (RenderDistanceInBlocks + 2) * BlockDepth)
 			{
 				//Console.WriteLine("DirX{0},DirZ{1}",DirX,DirZ);
 				if (NotesPosition.ContainsKey((DirX, DirZ)))

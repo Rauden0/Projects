@@ -21,6 +21,13 @@ public partial class Enemy : CharacterBody3D
 	private const double StepDuration = 0.8;
 	private const double ScreamCooldown = 5;
 
+	// How close to its destination a wandering enemy picks another one, in meters
+	private const float ReachedDistance = 3f;
+
+	// How long a wandering enemy pushes against a wall before it picks another destination, in seconds
+	private const double MaxStuckTime = 0.5;
+	private double _stuckTime;
+
 	[ExportGroup("Navigation")] [Export] public NavigationAgent3D PlayerNavigationAgent3D;
 	[Export] public NavigationAgent3D PathNavigationAgent3D;
 
@@ -69,7 +76,10 @@ public partial class Enemy : CharacterBody3D
 			return;
 		}
 
+		var previousPosition = GlobalPosition;
 		MoveAndSlide();
+		var isMoving = GlobalPosition.DistanceTo(previousPosition) > 0.1f * Speed * (float)delta;
+		_stuckTime = isMoving ? 0 : _stuckTime + delta;
 
 		TooFar();
 		if (Player.GlobalPosition.DistanceTo(GlobalPosition) < 1.5f && _timeElapsed > 0)
@@ -132,7 +142,7 @@ public partial class Enemy : CharacterBody3D
 
 		if (!_isHunting && _timeElapsed <= 0)
 		{
-			if (CurrentLocation == new Vector3(0, 0, 0) || CurrentLocation.DistanceTo(GlobalPosition) < 20 || Velocity.Length() < 0.3f)
+			if (CurrentLocation == new Vector3(0, 0, 0) || CurrentLocation.DistanceTo(GlobalPosition) < ReachedDistance || _stuckTime > MaxStuckTime)
 			{
 				var rand = new Random();
 				var x = rand.Next((int)(Player.GlobalPosition.X - Generator.RenderDistanceInBlocks * Generator.BlockWidth),
@@ -143,11 +153,14 @@ public partial class Enemy : CharacterBody3D
 				_newGlobalPosition = PathNavigationAgent3D.GetNextPathPosition();;
 				nextLocation = PathNavigationAgent3D.GetNextPathPosition();
 				CurrentLocation = new Vector3(x, 1, z);
+				_stuckTime = 0;
 			}else
 			{
 				PathNavigationAgent3D.TargetPosition = CurrentLocation;
 				_newGlobalPosition = PathNavigationAgent3D.GetNextPathPosition();;
 				nextLocation = PathNavigationAgent3D.GetNextPathPosition();
+				// As far as the path goes, the destination itself may be inside of a wall
+				if (PathNavigationAgent3D.IsNavigationFinished()) CurrentLocation = Vector3.Zero;
 			}
 
 		}
@@ -177,7 +190,8 @@ public partial class Enemy : CharacterBody3D
 
 	private void _on_to_player_navigation_agent_target_reached()
 	{
-		if (_isHunting == false && _timeElapsed < 0) return;
+		// The target is where the player was last seen, they may be gone by now
+		if (!_isHunting) return;
 		GetTree().ChangeSceneToFile("res://Scenes/Menu.tscn");
 	}
 }
