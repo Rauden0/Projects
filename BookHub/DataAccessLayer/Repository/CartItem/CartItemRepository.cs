@@ -14,4 +14,10 @@ public class CartItemRepository : Repository<Models.CartItem>, ICartItemReposito
 
     public Task<List<Models.CartItem>> GetCartItemsByCartIdAsync(int cartId) =>
         Context.CartItems.AsNoTracking().Where(c => c.CartId == cartId).ToListAsync();
+
+    public async Task RemoveByBookIdAsync(int bookId)
+    {
+        foreach (var item in await Context.CartItems.Where(i => i.BookId == bookId).ToListAsync())
+            Remove(item);
+    }
 }

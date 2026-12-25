@@ -1,4 +1,5 @@
-﻿using BusinessLayer.Dto.Book;
+﻿using BookHub.Extension;
+using BusinessLayer.Dto.Book;
 using BusinessLayer.Service.Logging;
 using BusinessLayer.Service;
 using Microsoft.AspNetCore.Mvc;
@@ -43,6 +44,7 @@ public class BookController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BookDto))]
     public async Task<IActionResult> AddBook([FromForm] RequestBookDto requestBookDto)
@@ -54,6 +56,7 @@ public class BookController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPut]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BookDto))]
@@ -71,6 +74,7 @@ public class BookController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpDelete]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

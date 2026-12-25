@@ -4,7 +4,7 @@
     ViewData["Title"] = "Order Details #" + Model.Id;
     // Výpočet původní ceny (Subtotal) před slevou
     // Pokud nemáš RawTotalPrice přímo ve ViewModelu, můžeme ji dopočítat z položek
-    var subtotal = Model.OrderItems.Sum(item => item.Quantity * (Model.Books.FirstOrDefault(b => b.Id == item.BookId)?.Price ?? 0));
+    var subtotal = Model.OrderItems.Sum(item => item.Quantity * (item.Price ?? 0));
     var discount = subtotal - Model.TotalPrice;
 }
 
@@ -109,8 +109,8 @@
                                             <small class="text-muted">SKU: @item.BookId</small>
                                         </td>
                                         <td class="text-center fw-bold">@item.Quantity</td>
-                                        <td class="text-end text-muted">@((book?.Price ?? 0).ToString("N2")) Kč</td>
-                                        <td class="text-end fw-bold pe-4">@((item.Quantity * (book?.Price ?? 0)).ToString("N2")) Kč</td>
+                                        <td class="text-end text-muted">@((item.Price ?? 0).ToString("N2")) Kč</td>
+                                        <td class="text-end fw-bold pe-4">@((item.Quantity * (item.Price ?? 0)).ToString("N2")) Kč</td>
                                     </tr>
                                 }
                             </tbody>

@@ -1,3 +1,4 @@
+using BookHub.Extension;
 using BusinessLayer.Dto.Author;
 using BusinessLayer.Service;
 using LanguageExt.Common;
@@ -37,6 +38,7 @@ public class AuthorsController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AuthorDto))]
     public async Task<IActionResult> AddAuthor([FromBody] AddAuthorDto dto)
@@ -48,6 +50,7 @@ public class AuthorsController : ControllerBase
             );
     }
 
+    [AdminOnly]
     [HttpPut]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AuthorDto))]
@@ -59,6 +62,7 @@ public class AuthorsController : ControllerBase
     }
 
 
+    [AdminOnly]
     [HttpDelete]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

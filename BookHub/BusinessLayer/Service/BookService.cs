@@ -200,7 +200,12 @@ public class BookService : IBookService
         {
             var book = await _uow.Books.GetByIdAsync(id);
             if (book != null)
+            {
+                // A book that is no longer sold would block the whole cart at checkout.
+                await _uow.CartItems.RemoveByBookIdAsync(id);
+                await _uow.WishlistItems.RemoveByBookIdAsync(id);
                 _uow.Books.Remove(book);
+            }
             await _uow.SaveChangesAsync();
         });
     }

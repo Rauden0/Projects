@@ -39,8 +39,9 @@ dotnet run --project BookHub
 User secrets work only in Development. Elsewhere use environment variables with the `BOOKHUB_` prefix and `__`
 between levels, for example `BOOKHUB_Auth__Token`.
 
-`/carts` and `/orders` also need a user token in `X-JWT`, signed with HS256. The user is found by its `email` claim
-and sees only their own carts and orders. The claim `role: Admin` gives access to all of them.
+Reading the catalogue needs only the shared token. Everything else also needs a user token in `X-JWT`, signed with HS256.
+The user is found by its `email` claim and can work only with their own carts, orders, wishlists, reviews and account.
+The claim `role: Admin` gives access to everything, including changes of the catalogue, users, gift cards and coupons.
 
 ## Tests
 

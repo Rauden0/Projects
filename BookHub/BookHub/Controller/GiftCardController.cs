@@ -1,4 +1,5 @@
-﻿using BusinessLayer.Dto.GiftCard;
+﻿using BookHub.Extension;
+using BusinessLayer.Dto.GiftCard;
 using BusinessLayer.Service;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
@@ -16,6 +17,7 @@ public class GiftCardController : ControllerBase
         _giftCardService = giftCardService;
     }
 
+    [AdminOnly]
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<GiftCardDto>))]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -28,6 +30,7 @@ public class GiftCardController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GiftCardDto))]
     public async Task<IActionResult> CreateGiftCard([FromBody] GiftCardCreateDto giftCardCreateDto)
@@ -39,6 +42,7 @@ public class GiftCardController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpGet]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GiftCardDto))]
@@ -52,6 +56,7 @@ public class GiftCardController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpDelete]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

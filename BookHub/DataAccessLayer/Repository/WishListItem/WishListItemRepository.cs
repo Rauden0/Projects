@@ -15,4 +15,10 @@ public class WishListItemRepository : Repository<Models.WishlistItem>, IWishList
     
     public Task<List<WishlistItem>> GetWishListItemsByWishListIdAsync(int wishlistId) =>
         Context.WishlistItems.Where(wi => wi.WishlistId == wishlistId).ToListAsync();
+
+    public async Task RemoveByBookIdAsync(int bookId)
+    {
+        foreach (var item in await Context.WishlistItems.Where(i => i.BookId == bookId).ToListAsync())
+            Remove(item);
+    }
 }

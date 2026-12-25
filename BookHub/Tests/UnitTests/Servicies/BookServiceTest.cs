@@ -3,8 +3,10 @@ using BusinessLayer.Service;
 using DataAccessLayer;
 using DataAccessLayer.Models;
 using DataAccessLayer.Repository.Book;
+using DataAccessLayer.Repository.CartItem;
 using DataAccessLayer.Repository.Order;
 using DataAccessLayer.Repository.OrderItem;
+using DataAccessLayer.Repository.WishListItem;
 using Microsoft.AspNetCore.Hosting;
 using Moq;
 
@@ -35,6 +37,8 @@ public class BookServiceTests
         _uow.Setup(u => u.Books).Returns(_bookRepo.Object);
         _uow.Setup(u => u.Orders).Returns(_orderRepo.Object);
         _uow.Setup(u => u.OrderItems).Returns(_orderItemRepo.Object);
+        _uow.Setup(u => u.CartItems).Returns(Mock.Of<ICartItemRepository>());
+        _uow.Setup(u => u.WishlistItems).Returns(Mock.Of<IWishListItemRepository>());
 
         _service = new BookService(_uow.Object,_imageService.Object);
     }

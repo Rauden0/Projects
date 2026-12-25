@@ -185,7 +185,7 @@ public class PublishersControllerTests
     }
 
     [Test]
-    public async Task Delete_ReturnsNoContent_EvenWhenDeleteResultIsFaulted_BecauseControllerIgnoresResult()
+    public async Task Delete_ReturnsConflict_WhenPublisherIsUsed()
     {
         _serviceMock
             .Setup(s => s.DeleteAsync(3))
@@ -193,7 +193,7 @@ public class PublishersControllerTests
 
         var result = await _controller.Delete(3);
 
-        Assert.That(result, Is.TypeOf<NoContentResult>());
+        Assert.That(result, Is.TypeOf<ConflictObjectResult>());
         _serviceMock.Verify(s => s.DeleteAsync(3), Times.Once);
     }
 

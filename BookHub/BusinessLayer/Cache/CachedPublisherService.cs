@@ -26,22 +26,16 @@ public class CachedPublisherService : IPublisherService
 
     public async Task<Result<PublisherDto>> GetPublisherAsync(int id)
     {
-        return await _cache.GetOrCreateAsync($"{CachePrefix}{id}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.PublisherDetail;
-            return _inner.GetPublisherAsync(id);
-        });
+        return await _cache.GetOrCreateResultAsync($"{CachePrefix}{id}", _settings.PublisherDetail,
+                () => _inner.GetPublisherAsync(id));
     }
 
     public async Task<Result<List<PublisherDto>>> GetPublishers(ODataQueryOptions<PublisherDto>? options)
     {
         if (options == null)
         {
-            return await _cache.GetOrCreateAsync(ListKey, entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = _settings.PublisherList;
-                return _inner.GetPublishers(options);
-            });
+            return await _cache.GetOrCreateResultAsync(ListKey, _settings.PublisherList,
+                () => _inner.GetPublishers(options));
         }
         return await _inner.GetPublishers(options);
     }
@@ -69,11 +63,13 @@ public class CachedPublisherService : IPublisherService
         return _inner.CanDeleteAsync(id);
     }
 
-    public Task<Result<Unit>> DeleteAsync(int id)
+    public async Task<Result<Unit>> DeleteAsync(int id)
     {
+        var result = await _inner.DeleteAsync(id);
+        // After the change, otherwise a parallel request could cache the old state again.
         _cache.Remove($"{CachePrefix}{id}");
         _cache.Remove(ListKey);
-        return _inner.DeleteAsync(id);;
+        return result;
     }
 
     public Task<Result<List<PublisherSearchItemDto>>> SearchPublishers(string searchTerm)

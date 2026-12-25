@@ -36,11 +36,8 @@ public class CachedBookService : IBookService
 
     public async Task<Result<BookDto>> GetBook(int id)
     {
-        return await _cache.GetOrCreateAsync($"{CachePrefix}{id}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.BookDetail;
-            return _inner.GetBook(id);
-        });
+        return await _cache.GetOrCreateResultAsync($"{CachePrefix}{id}", _settings.BookDetail,
+                () => _inner.GetBook(id));
     }
 
     public async Task<Result<List<BookDto>>> GetBooks(ODataQueryOptions<BookDto>? options, bool includeImages)
@@ -48,11 +45,8 @@ public class CachedBookService : IBookService
         // Paging, ordering and selection change the result as well as a filter does.
         if (options == null)
         {
-            return await _cache.GetOrCreateAsync($"{CachePrefix}LIST_{ListVersion}_{includeImages}", entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = _settings.BookList;
-                return _inner.GetBooks(null, includeImages);
-            });
+            return await _cache.GetOrCreateResultAsync($"{CachePrefix}LIST_{ListVersion}_{includeImages}", _settings.BookList,
+                () => _inner.GetBooks(null, includeImages));
         }
         return await _inner.GetBooks(options, includeImages);
     }
@@ -102,10 +96,7 @@ public class CachedBookService : IBookService
     public Task<Result<List<BookDto>>> GetBooksByIdsAsync(IEnumerable<int> bookIds, bool includeImages)
     {
         var enumerable = bookIds.ToList();
-        return _cache.GetOrCreateAsync($"{CachePrefix}BY_IDS_{ListVersion}_{includeImages}_{string.Join("_", enumerable)}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.BookList;
-            return _inner.GetBooksByIdsAsync(enumerable, includeImages);
-        });
+        return _cache.GetOrCreateResultAsync($"{CachePrefix}BY_IDS_{ListVersion}_{includeImages}_{string.Join("_", enumerable)}", _settings.BookList,
+                () => _inner.GetBooksByIdsAsync(enumerable, includeImages));
     }
 }

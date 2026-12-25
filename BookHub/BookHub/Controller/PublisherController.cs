@@ -1,3 +1,4 @@
+using BookHub.Extension;
 using BusinessLayer.Dto.Publisher;
 using BusinessLayer.Service;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +32,7 @@ public class PublishersController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PublisherDto))]
     public async Task<IActionResult> CreateAsync([FromBody] CreatePublisherDto dto)
@@ -39,6 +41,7 @@ public class PublishersController : ControllerBase
         return publisher.Match<IActionResult>(Ok, ex => BadRequest(ex.Message));
     }
 
+    [AdminOnly]
     [HttpPut]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PublisherDto))]
@@ -49,12 +52,18 @@ public class PublishersController : ControllerBase
         return publisher.Match<IActionResult>(Ok, ex => NotFound(ex.Message));
     }
 
+    [AdminOnly]
     [HttpDelete]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(int id)
     {
-        await _service.DeleteAsync(id);
-        return NoContent();
+        var result = await _service.DeleteAsync(id);
+        return result.Match<IActionResult>(
+            _ => NoContent(),
+            ex => ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase)
+                ? NotFound(ex.Message)
+                : Conflict(ex.Message)
+        );
     }
 }

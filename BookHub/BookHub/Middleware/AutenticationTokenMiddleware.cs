@@ -19,7 +19,7 @@ public class AuthenticationTokenMiddleware
     public async Task Invoke(HttpContext context)
     {
         var path = context.Request.Path.Value ?? "";
-        if (path.Contains("swagger", StringComparison.OrdinalIgnoreCase))
+        if (context.Request.Path.StartsWithSegments("/swagger"))
         {
             await _next(context);
             return;

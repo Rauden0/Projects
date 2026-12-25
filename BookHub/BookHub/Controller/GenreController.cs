@@ -1,3 +1,4 @@
+using BookHub.Extension;
 using BusinessLayer.Dto.Genre;
 using BusinessLayer.Service;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,7 @@ public class GenresController : ControllerBase
         return genres.Match<IActionResult>(Ok, ex => NotFound(ex.Message));
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GenreDto))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -42,6 +44,7 @@ public class GenresController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPut]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GenreDto))]
@@ -66,6 +69,7 @@ public class GenresController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpDelete]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

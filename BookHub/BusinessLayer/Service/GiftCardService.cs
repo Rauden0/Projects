@@ -49,7 +49,7 @@ public class GiftCardService : IGiftCardService
         var giftCard = await _uow.GiftCards.GetByIdAsync(id);
         if (giftCard is not null)
         {
-            _uow.ExecuteInTransactionAsync(
+            await _uow.ExecuteInTransactionAsync(
                 async () =>
                 {
                     var couponsWithGiftCard = _uow.Coupons.Query().Where(o => o.GiftCardId == id);
@@ -58,7 +58,8 @@ public class GiftCardService : IGiftCardService
                         _uow.Coupons.Remove(coupon);
                     }
                     _uow.GiftCards.Remove(giftCard);
-                }).Wait();
+                    await _uow.SaveChangesAsync();
+                });
           
             await _uow.SaveChangesAsync();
         }

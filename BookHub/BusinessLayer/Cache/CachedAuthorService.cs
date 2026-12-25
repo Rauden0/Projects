@@ -26,11 +26,8 @@ public class CachedAuthorService : IAuthorService
 
     public async Task<Result<AuthorDto>> GetAuthorByIdAsync(int id)
     {
-        return await _cache.GetOrCreateAsync($"{CachePrefix}{id}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.AuthorDetail;
-            return _inner.GetAuthorByIdAsync(id);
-        });
+        return await _cache.GetOrCreateResultAsync($"{CachePrefix}{id}", _settings.AuthorDetail,
+                () => _inner.GetAuthorByIdAsync(id));
     }
 
     public async Task<Result<List<AuthorDto>>> GetAuthorsAsync(ODataQueryOptions<AuthorDto>? options)
@@ -38,11 +35,8 @@ public class CachedAuthorService : IAuthorService
         // Cache the full list (navbar/dropdowns) only if no filters are applied
         if (options == null)
         {
-            return await _cache.GetOrCreateAsync(AllAuthorsKey, entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = _settings.AuthorList;
-                return _inner.GetAuthorsAsync(options);
-            });
+            return await _cache.GetOrCreateResultAsync(AllAuthorsKey, _settings.AuthorList,
+                () => _inner.GetAuthorsAsync(options));
         }
         return await _inner.GetAuthorsAsync(options);
     }
@@ -70,21 +64,18 @@ public class CachedAuthorService : IAuthorService
         return _inner.CanDeleteAuthorAsync(id);
     }
 
-    public Task<Result<Unit>> DeleteAuthorAsync(int id)
+    public async Task<Result<Unit>> DeleteAuthorAsync(int id)
     {
+        var result = await _inner.DeleteAuthorAsync(id);
+        // After the change, otherwise a parallel request could cache the old state again.
         _cache.Remove($"{CachePrefix}{id}");
         _cache.Remove(AllAuthorsKey);
-        return _inner.DeleteAuthorAsync(id);    }
+        return result;
+    }
 
     public Task<Result<List<AuthorDto>>> GetAuthorsByIdsAsync(IEnumerable<int> authorIds)
     {
-        var enumerable = authorIds.ToList();
-        return _cache.GetOrCreateAsync(
-            $"{CachePrefix}BULK_{string.Join("_", enumerable.OrderBy(id => id))}",
-            entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = _settings.AuthorList;
-                return _inner.GetAuthorsByIdsAsync(enumerable);
-            });
+        // Not cached: a renamed author would keep the old name here.
+        return _inner.GetAuthorsByIdsAsync(authorIds);
     }
 }

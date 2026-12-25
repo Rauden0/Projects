@@ -29,6 +29,7 @@ public class AccountController : Microsoft.AspNetCore.Mvc.Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
         if (!ModelState.IsValid)
@@ -87,6 +88,7 @@ public class AccountController : Microsoft.AspNetCore.Mvc.Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
@@ -98,11 +100,11 @@ public class AccountController : Microsoft.AspNetCore.Mvc.Controller
             model.Email,
             model.Password,
             isPersistent: false,
-            lockoutOnFailure: false);
+            lockoutOnFailure: true);
 
         if (result.Succeeded)
         {
-            return RedirectToAction("Index", "Home");
+            return Url.IsLocalUrl(returnUrl) ? Redirect(returnUrl) : RedirectToAction("Index", "Home");
         }
 
         ModelState.AddModelError(string.Empty, "Invalid login attempt.");
@@ -110,6 +112,7 @@ public class AccountController : Microsoft.AspNetCore.Mvc.Controller
     }
     
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
         await _signInManager.SignOutAsync();

@@ -26,22 +26,16 @@ public class CachedGenreService : IGenreService
 
     public async Task<Result<GenreDto>> GetGenreAsync(int id)
     {
-        return await _cache.GetOrCreateAsync($"{CachePrefix}{id}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.GenreDetail;
-            return _inner.GetGenreAsync(id);
-        });
+        return await _cache.GetOrCreateResultAsync($"{CachePrefix}{id}", _settings.GenreDetail,
+                () => _inner.GetGenreAsync(id));
     }
 
     public async Task<Result<List<GenreDto>>> GetGenres(ODataQueryOptions<GenreDto>? options)
     {
         if (options == null)
         {
-            return await _cache.GetOrCreateAsync(AllGenresKey, entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = _settings.GenreList;
-                return _inner.GetGenres(options);
-            });
+            return await _cache.GetOrCreateResultAsync(AllGenresKey, _settings.GenreList,
+                () => _inner.GetGenres(options));
         }
         return await _inner.GetGenres(options);
     }
@@ -69,11 +63,13 @@ public class CachedGenreService : IGenreService
         return _inner.CanDeleteGenreAsync(id);
     }
 
-    public Task<Result<Unit>> DeleteGenreAsync(int id)
+    public async Task<Result<Unit>> DeleteGenreAsync(int id)
     {
+        var result = await _inner.DeleteGenreAsync(id);
+        // After the change, otherwise a parallel request could cache the old state again.
         _cache.Remove($"{CachePrefix}{id}");
         _cache.Remove(AllGenresKey);
-        return _inner.DeleteGenreAsync(id);
+        return result;
     }
 
     public Task<Result<List<GenreSearchItemDto>>> SearchGenres(string term)
@@ -83,11 +79,7 @@ public class CachedGenreService : IGenreService
 
     public Task<Result<List<GenreDto>>> GetGenresByIdsAsync(IEnumerable<int> genreIds)
     {
-        var enumerable = genreIds.ToList();
-        return _cache.GetOrCreateAsync($"{CachePrefix}BULK_{string.Join("_", enumerable)}", entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = _settings.GenreList;
-            return _inner.GetGenresByIdsAsync(enumerable);
-        });
+        // Not cached: a renamed genre would keep the old name here.
+        return _inner.GetGenresByIdsAsync(genreIds);
     }
 }

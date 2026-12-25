@@ -1,4 +1,5 @@
-﻿using BusinessLayer.Service;
+﻿using BookHub.Extension;
+using BusinessLayer.Service;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
@@ -16,6 +17,7 @@ public class CouponController : ControllerBase
         _couponService = couponService;
     }
 
+    [AdminOnly]
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<BusinessLayer.Dto.Coupon.CouponDto>))]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -28,6 +30,7 @@ public class CouponController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BusinessLayer.Dto.Coupon.CouponDto))]
     public async Task<IActionResult> CreateCoupon([FromBody] BusinessLayer.Dto.Coupon.CouponCreateDto couponCreateDto)
@@ -39,6 +42,7 @@ public class CouponController : ControllerBase
         );
     }
 
+    [AdminOnly]
     [HttpGet]
     [Route("{code}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BusinessLayer.Dto.Coupon.CouponDto))]
@@ -64,6 +68,7 @@ public class CouponController : ControllerBase
         );
     }
     
+    [AdminOnly]
     [HttpDelete]
     [Route("{code}")]
     [ProducesResponseType(StatusCodes.Status204NoContent, Type = typeof(bool))]
