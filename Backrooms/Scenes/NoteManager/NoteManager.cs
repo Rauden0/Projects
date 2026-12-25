@@ -52,7 +52,7 @@ public partial class NoteManager : Node3D
 				if (dir.CurrentIsDir())
 				{
 					GD.Print($"Found directory: {fileName}");
-					LoadDirContents(path + fileName);
+					LoadDirContents(path + fileName + "/");
 				}
 				else
 				{
@@ -102,7 +102,7 @@ public partial class NoteManager : Node3D
 
 	public string GetCurrentContent()
 	{
-		return _contents[_totalCollectedNotes];
+		return _contents.Count == 0 ? "" : _contents[_totalCollectedNotes % _contents.Count];
 	}
 
 	private void _UpdateNotes()

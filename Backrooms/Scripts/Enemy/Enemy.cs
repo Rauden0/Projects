@@ -17,6 +17,10 @@ public partial class Enemy : CharacterBody3D
 	[Export] public AudioStreamPlayer3D Scream;
 	private double StepTime = 0;
 
+	// In seconds
+	private const double StepDuration = 0.8;
+	private const double ScreamCooldown = 5;
+
 	[ExportGroup("Navigation")] [Export] public NavigationAgent3D PlayerNavigationAgent3D;
 	[Export] public NavigationAgent3D PathNavigationAgent3D;
 
@@ -50,14 +54,14 @@ public partial class Enemy : CharacterBody3D
 			_UpdateTargetLocation(Player.GlobalPosition);
 		}
 
-		_timeFromLastScream -= 0.1;
+		_timeFromLastScream -= delta;
 		_timeElapsed -= delta;
 
 		_UpdateDirection();
 
 		_Rotate();
 
-		_PlaySounds();
+		_PlaySounds(delta);
 
 		if (!IsInsideTree())
 		{
@@ -91,18 +95,18 @@ public partial class Enemy : CharacterBody3D
 		AnimationTree.Advance(delta);
 	}
 
-	private void _PlaySounds()
+	private void _PlaySounds(double delta)
 	{
 		
 		_TryPlayScream();
 		//GD.Print(Velocity.Length());
-		StepTime -= 0.1f;
+		StepTime -= delta;
 		if ((Steps.Playing == false && Velocity.Length() > 1f) || StepTime > 0)
 		{
 			// GD.Print(StepTime);
 			if (!Steps.Playing)
 			{
-				StepTime = 5;
+				StepTime = StepDuration;
 				Steps.Play();
 			}
 		}
@@ -115,7 +119,7 @@ public partial class Enemy : CharacterBody3D
 	{
 		if (_timeElapsed > 2.90f && _timeFromLastScream < 0)
 		{
-			_timeFromLastScream = 30;
+			_timeFromLastScream = ScreamCooldown;
 			if (Scream.Playing == false) Scream.Play();
 		}
 	}

@@ -14,4 +14,4 @@ Pc 0.000000
 Pcr 0.030000
 aniso 0.000000
 anisor 0.000000
-map_Kd -s 29.7 29.7 29.7 ../textures/level0_wall_diff.webp
+map_Kd ../textures/level0_wall_diff.webp

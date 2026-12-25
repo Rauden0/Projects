@@ -14,12 +14,6 @@ public partial class Menu : Control
 	}
 
 
-	private void _on_options_pressed()
-	{
-		// Replace with function body.
-	}
-
-
 	private void _on_quit_pressed()
 	{
 		GetTree().Quit();

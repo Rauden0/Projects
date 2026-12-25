@@ -12,7 +12,6 @@ public partial class BackroomsGenerator : Node3D
 	private readonly Dictionary<(int, int), Node3D> CeilPositions = new();
 
 	[Export] public int CurrentEnemies;
-	private bool FinishedBaking = true;
 	[Export] private float Height = 1.5f;
 	[Export] private int ChanceOfSpawingNote = 40;
 
@@ -20,6 +19,7 @@ public partial class BackroomsGenerator : Node3D
 	[Export] private int ChanceOfSpawningEnemy = 100;
 
 	private float LastBake = 5f;
+	private bool NeedsBake;
 	[Export] private int MaxEnemies = 10;
 	[Export] private int MaxNotes = 10;
 	private NavigationRegion3D NavRegion;
@@ -77,7 +77,6 @@ public partial class BackroomsGenerator : Node3D
 				if (NotesPosition.ContainsKey((DirX, DirZ)))
 				{
 					NotesPosition[(DirX, DirZ)].QueueFree();
-					Console.WriteLine("Destroyed his ass{0}", NotesPosition.Count);
 					NotesPosition.Remove((DirX, DirZ));
 				}
 
@@ -85,6 +84,7 @@ public partial class BackroomsGenerator : Node3D
 				CeilPositions[(DirX, DirZ)].QueueFree();
 				Positions.Remove((DirX, DirZ));
 				CeilPositions.Remove((DirX, DirZ));
+				NeedsBake = true;
 			}
 	}
 
@@ -105,6 +105,8 @@ public partial class BackroomsGenerator : Node3D
 			TimeFromLastDeletion = 0;
 			DeleteUnnecesary(playerX, playerZ);
 		}
+
+		BakeIfNeeded();
 	}
 
 	private void GenerateRoomIfNotPresent(int x, int z)
@@ -130,7 +132,7 @@ public partial class BackroomsGenerator : Node3D
 	private void SpawnRoom(int x, int z)
 	{
 		var rand = new Random();
-		var indexOfRandomRoom = rand.Next(RoomArray.Length - 1);
+		var indexOfRandomRoom = rand.Next(RoomArray.Length);
 		if (Player.GlobalPosition.DistanceTo(new Vector3(x,1,z)) < 20)
 		{
 			indexOfRandomRoom = rand.Next(2);
@@ -146,12 +148,15 @@ public partial class BackroomsGenerator : Node3D
 		CeilPositions.Add((x, z), ceiling);
 		NavRegion.AddChild(room);
 		GetParent().AddChild(ceiling);
-		if (LastBake > 5)
-		{
-			LastBake = 0;
-			NavRegion.BakeNavigationMesh();
-			Console.WriteLine("Baked");
-		}
+		NeedsBake = true;
+	}
+
+	private void BakeIfNeeded()
+	{
+		if (!NeedsBake || LastBake <= 5) return;
+		NeedsBake = false;
+		LastBake = 0;
+		NavRegion.BakeNavigationMesh();
 	}
 
 	private void SpawnWrench(int x, int z)
@@ -169,6 +174,9 @@ public partial class BackroomsGenerator : Node3D
 		instance.RotationDegrees = new Vector3(90, 0, 0);
 		instance.Content.Text = _noteManager.GetCurrentContent();
 		_noteManager.AddNote(instance);
+		NotesPosition.Add((x, z), instance);
+		// The player can also collect the note, not only leave it behind
+		instance.TreeExited += () => NotesPosition.Remove((x, z));
 		AddChild(instance);
 	}
 }

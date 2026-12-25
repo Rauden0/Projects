@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using Godot;
 
@@ -21,16 +20,15 @@ public partial class Vision : Node3D
 
 	private void CreateRays()
 	{
-		// rayCasts == float?? Watafak ale nebudu to měnit, tohle tvůj salám
-		var rayCasts = AngleOfVision / AngleBetweenRays;
-		_rays = new RayCast3D[(int)Math.Floor(rayCasts)];
+		// Both edges of the field of vision have a ray, hence the extra one
+		var rayCasts = Mathf.RoundToInt(AngleOfVision / AngleBetweenRays) + 1;
+		_rays = new RayCast3D[rayCasts];
 
 		for (var i = 0; i < rayCasts; i++)
 		{
 			var ray = new RayCast3D();
-			var angle = AngleOfVision * ((i - rayCasts) / 2);
-			var x = new Vector3(0, 1, 0);
-			ray.TargetPosition = Vector3.Forward.Rotated(x.Normalized(), angle) * MaxVision;
+			var angle = (i - (rayCasts - 1) / 2f) * AngleBetweenRays;
+			ray.TargetPosition = Vector3.Forward.Rotated(Vector3.Up, angle) * MaxVision;
 			_rays[i] = ray;
 			AddChild(ray);
 		}
