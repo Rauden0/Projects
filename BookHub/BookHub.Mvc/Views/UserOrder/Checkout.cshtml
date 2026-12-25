@@ -10,7 +10,6 @@
 
     <form asp-action="Checkout" method="post">
         @Html.AntiForgeryToken()
-        <input type="hidden" asp-for="CartId" />
 
         <div class="row">
             <div class="col-md-7">

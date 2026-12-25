@@ -48,6 +48,7 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
     }
 
 
+    [Authorize]
     public async Task<IActionResult> AddToCartFromDetail(int id)
     {
         var email = User.Identity?.Name ?? "unknown";
@@ -59,12 +60,10 @@ public class UserBookController : Microsoft.AspNetCore.Mvc.Controller
             return new UserDto();
         });
         
-        var cartResult = await _cartService.GetCartByUserId(userDto.Id);
-        var cartDto = cartResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading cart: {err.Message}");
-            return new CartDto();
-        });
+        if (userResult.IsFaulted)
+            return Forbid();
+
+        var cartDto = (await _cartService.GetOrCreateCartByUserId(userDto.Id)).IfFail(ex => throw ex);
         
         var cartItemDto = new CartItemDto
         {

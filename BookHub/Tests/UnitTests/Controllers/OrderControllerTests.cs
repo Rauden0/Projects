@@ -23,7 +23,11 @@ public class OrderControllerTests
     {
         _serviceMock = new Mock<IOrderService>();
         _checkoutFacadeMock = new Mock<ICheckoutFacade>();
-        _controller = new OrderController(_serviceMock.Object, _checkoutFacadeMock.Object);
+        // Ownership rules are covered by ApiOwnershipTests, an admin may use any order.
+        foreach (var id in new[] { 1, 3, 77, 99 })
+            _serviceMock.Setup(s => s.GetOrder(id)).ReturnsAsync(new OrderDto { Id = id });
+        _controller = new OrderController(_serviceMock.Object, _checkoutFacadeMock.Object,
+            Mock.Of<ICurrentUserService>(c => c.GetAsync() == Task.FromResult<CurrentUser?>(new CurrentUser(null, true))));
     }
 
     #region GetOrder

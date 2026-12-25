@@ -17,7 +17,10 @@ public class CartControllerTests
     public void Setup()
     {
         _serviceMock = new Mock<ICartService>();
-        _controller = new CartController(_serviceMock.Object);
+        // Ownership rules are covered by ApiOwnershipTests, an admin may use any cart.
+        _serviceMock.Setup(s => s.GetCart(1)).ReturnsAsync(new CartDto { Id = 1 });
+        _controller = new CartController(_serviceMock.Object,
+            Mock.Of<ICurrentUserService>(c => c.GetAsync() == Task.FromResult<CurrentUser?>(new CurrentUser(null, true))));
     }
 
     [Test]

@@ -31,6 +31,12 @@ public class OrderService : IOrderService
         return await OrderMapper.ProjectToDto(_uow.Orders.Query()).ApplyIfNotNull(options).ToListAsync();
     }
 
+    public async Task<Result<List<OrderDto>>> GetOrdersByUserId(int userId, ODataQueryOptions<OrderDto>? options)
+    {
+        return await OrderMapper.ProjectToDto(_uow.Orders.Query().Where(o => o.UserId == userId))
+            .ApplyIfNotNull(options).ToListAsync();
+    }
+
     public async Task<Result<OrderDto>> AddOrder(CreateOrderDto createOrderDto)
     {
         var order = new Order

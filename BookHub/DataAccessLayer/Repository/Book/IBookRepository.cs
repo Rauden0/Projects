@@ -9,5 +9,8 @@
 
         //TODO will be in Genre rep
         Task<List<Models.Genre>> GetGenresByListIds(List<int> ids);
+
+        /// <summary>Takes the quantity from stock in a single statement. Returns false when there is not enough.</summary>
+        Task<bool> TryDecrementStockAsync(int id, int quantity);
         
     }

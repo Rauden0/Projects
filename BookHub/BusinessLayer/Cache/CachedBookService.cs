@@ -64,9 +64,13 @@ public class CachedBookService : IBookService
         return result;
     }
 
-    public Task<Result<BookDto>> UpdateBookStockQuantityUnsaved(int id, int stockQuantity)
+    public async Task<Result<BookDto>> TakeFromStockAsync(int id, int quantity)
     {
-        return _inner.UpdateBookStockQuantityUnsaved(id, stockQuantity);
+        var result = await _inner.TakeFromStockAsync(id, quantity);
+        // Also after a failure: it means the cached stock was out of date.
+        _cache.Remove($"{CachePrefix}{id}");
+        _cache.Remove(AllBooksKey);
+        return result;
     }
 
     public async Task DeleteBook(int id)

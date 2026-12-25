@@ -3,45 +3,41 @@ using BusinessLayer.Dto.Book;
 using BusinessLayer.Dto.Cart;
 using BusinessLayer.Dto.Coupon;
 using BusinessLayer.Dto.Order;
-using BusinessLayer.Dto.User;
 using BusinessLayer.Facade;
 using BusinessLayer.Mapping.Enums;
 using BusinessLayer.Service;
 using DataAccessLayer.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BookHub.Mvc.Controller;
 
+[Authorize]
 public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
 {
     private readonly IOrderService _orderService;
-    private readonly IUserService _userService;
+    private readonly ICurrentUserService _currentUser;
     private readonly IBookService _bookService;
     private readonly ICartService _cartService;
     private readonly ICheckoutFacade _checkoutFacade;
     private readonly ICouponService _couponService;
 
-    public UserOrderController(IOrderService orderService, IUserService userService, IBookService bookService,
+    public UserOrderController(IOrderService orderService, ICurrentUserService currentUser, IBookService bookService,
         ICartService cartService, ICheckoutFacade checkoutFacade, ICouponService couponService)
     {
         _orderService = orderService;
-        _userService = userService;
+        _currentUser = currentUser;
         _bookService = bookService;
         _cartService = cartService;
         _checkoutFacade = checkoutFacade;
         _couponService = couponService;
     }
 
-    private async Task FillDetailModel(int id, UserOrderDetailViewModel dvm)
-    {
-        var orderResult = await _orderService.GetOrder(id);
-        var orderDto = orderResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading order: {err.Message}");
-            return new OrderDto();
-        });
+    private async Task<int?> GetUserIdAsync() => (await _currentUser.GetAsync())?.UserId;
 
-        var orderItemListResult = await _orderService.GetOrderItemsByOrderIdAsync(id);
+    private async Task FillDetailModel(OrderDto orderDto, UserOrderDetailViewModel dvm)
+    {
+        var orderItemListResult = await _orderService.GetOrderItemsByOrderIdAsync(orderDto.Id);
         var orderItemList = orderItemListResult.Match(b => b, err =>
         {
             ModelState.AddModelError(string.Empty, $"Error loading order item list: {err.Message}");
@@ -75,30 +71,30 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
 
     public async Task<IActionResult> Index()
     {
-        var email = User.Identity?.Name ?? "unknown";
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
 
-        var userResult = await _userService.GetUserByEmailAsync(email!);
-        var userDto = userResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading user {email}: {err.Message}");
-            return new UserDto();
-        });
-
-        var result = await _orderService.GetOrders(null);
+        var result = await _orderService.GetOrdersByUserId(userId, null);
         var orders = result.Match(b => b, err =>
         {
-            ModelState.AddModelError(string.Empty, $"Error loading user {email}: {err.Message}");
             ViewData["Error"] = err.Message;
             return new List<OrderDto>();
         });
 
-        return View(orders.Where(o => o.UserId == userDto.Id).ToList());
+        return View(orders);
     }
 
     public async Task<IActionResult> Details(int id)
     {
+        var caller = await _currentUser.GetAsync();
+        var order = (await _orderService.GetOrder(id)).Match<OrderDto?>(o => o, _ => null);
+
+        // The same answer for a missing and a foreign order, so order numbers cannot be probed.
+        if (caller is null || order is null || !caller.CanAccess(order.UserId))
+            return NotFound();
+
         var dvm = new UserOrderDetailViewModel();
-        await FillDetailModel(id, dvm);
+        await FillDetailModel(order, dvm);
 
         if (!ModelState.IsValid)
         {
@@ -115,7 +111,7 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
         await FillCheckoutModel(model);
 
         if (model.Cart == null || !model.Cart.CartItemsIds.Any())
-            return RedirectToAction("Index", "Cart");
+            return RedirectToAction("Index", "UserCart");
 
         return View(model);
     }
@@ -124,9 +120,16 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ApplyCoupon(CheckoutViewModel model)
     {
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
+
+        var cart = (await _cartService.GetCartByUserId(userId)).Match<CartDto?>(c => c, _ => null);
+        if (cart is null)
+            return RedirectToAction("Index", "UserCart");
+
         if (!string.IsNullOrWhiteSpace(model.CouponCode))
         {
-            var result = await _cartService.ApplyCoupon(model.CartId, model.CouponCode);
+            var result = await _cartService.ApplyCoupon(cart.Id, model.CouponCode);
             result.IfFail(err => ModelState.AddModelError(nameof(model.CouponCode), err.Message));
         }
         else
@@ -136,54 +139,48 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
 
         await FillCheckoutModel(model);
 
-        return View(model);
+        return View(nameof(Checkout), model);
     }
 
     private async Task FillCheckoutModel(CheckoutViewModel model)
     {
-        var email = User.Identity?.Name ?? "unknown";
-        var userResult = await _userService.GetUserByEmailAsync(email);
-        var user = userResult.Match(u => u, _ => null!);
+        if (await GetUserIdAsync() is not { } userId)
+            return;
 
-        if (user != null)
-        {
-            var cartResult = await _cartService.GetCartByUserId(user.Id);
-            model.Cart = cartResult.Match(c => c, _ => null!);
+        var cartResult = await _cartService.GetCartByUserId(userId);
+        model.Cart = cartResult.Match<CartDto?>(c => c, _ => null);
+        if (model.Cart == null)
+            return;
 
-            if (model.Cart != null)
-            {
-                model.CartId = model.Cart.Id;
+        var itemsResult = await _cartService.GetCartItemsByCartIdAsync(model.Cart.Id);
+        var items = itemsResult.Match(i => i, _ => new List<CartItemDto>());
 
-                var itemsResult = await _cartService.GetCartItemsByCartIdAsync(model.Cart.Id);
-                var items = itemsResult.Match(i => i, _ => new List<CartItemDto>());
+        var bookIds = items.Select(i => i.BookId).Distinct().ToList();
+        var booksResult = await _bookService.GetBooksByIdsAsync(bookIds, false);
+        var books = booksResult.Match(b => b, _ => new List<BookDto>()).ToDictionary(b => b.Id);
 
-                var bookIds = items.Select(i => i.BookId).Distinct().ToList();
-                var booksResult = await _bookService.GetBooksByIdsAsync(bookIds, false);
-                var books = booksResult.Match(b => b,_  => new List<BookDto>()).ToDictionary(b => b.Id);
-                
-                model.CartItems = items
-                    .Where(i => books.ContainsKey(i.BookId))
-                    .ToList();
+        model.CartItems = items
+            .Where(i => books.ContainsKey(i.BookId))
+            .ToList();
 
-                model.Books = model.CartItems
-                    .Select(i => books[i.BookId])
-                    .ToList();
-            }
-        }
+        model.Books = model.CartItems
+            .Select(i => books[i.BookId])
+            .ToList();
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Checkout(CheckoutViewModel model)
     {
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
+
         if (!ModelState.IsValid)
         {
             await FillCheckoutModel(model);
             return View(model);
         }
 
-        var email = User.Identity!.Name!;
-        var user = (await _userService.GetUserByEmailAsync(email)).Match(u => u, _ => null!);
         var coupon = null as CouponDto;
         if (model.CouponCode != null)
         {
@@ -193,7 +190,7 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
 
         var createOrderDto = new CreateOrderDto
         {
-            UserId = user.Id,
+            UserId = userId,
             PaymentMethod = (PaymentMethodEnum)model.PaymentMethod!,
             OrderState = OrderStateEnum.Preparing,
             Paid = false,
@@ -208,15 +205,12 @@ public class UserOrderController : Microsoft.AspNetCore.Mvc.Controller
             Country = model.Country
         };
 
-        var result = await _checkoutFacade.GenerateOrderFromCartAsync(model.CartId, createOrderDto);
+        var result = await _checkoutFacade.GenerateOrderFromCartAsync(userId, createOrderDto);
+        if (result.IsSuccess)
+            return RedirectToAction("Details", new { id = result.Match(order => order.Id, _ => 0) });
 
-        return result.Match<IActionResult>(
-            order => RedirectToAction("Details", new { id = order.Id }),
-            err =>
-            {
-                ModelState.AddModelError(string.Empty, err.Message);
-                return View(model);
-            }
-        );
+        result.IfFail(err => ModelState.AddModelError(string.Empty, err.Message));
+        await FillCheckoutModel(model);
+        return View(model);
     }
 }

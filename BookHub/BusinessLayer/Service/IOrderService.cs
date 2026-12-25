@@ -9,6 +9,7 @@ public interface IOrderService
 {
     Task<Result<OrderDto>> GetOrder(int id);
     Task<Result<List<OrderDto>>> GetOrders(ODataQueryOptions<OrderDto>? queryOptions);
+    Task<Result<List<OrderDto>>> GetOrdersByUserId(int userId, ODataQueryOptions<OrderDto>? queryOptions);
     Task<Result<OrderDto>> AddOrder(CreateOrderDto createOrderDto);
     Task<Result<OrderDto>> UpdateOrder(int id, UpdateOrderDto updateOrderDto);
     Task<Result<OrderDto>> UpdateOrderTotalPriceUnsaved(int id, float totalPrice);

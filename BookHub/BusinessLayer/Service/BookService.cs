@@ -162,18 +162,20 @@ public class BookService : IBookService
         return BookMapper.ToDto(book);
     }
 
-    public async Task<Result<BookDto>> UpdateBookStockQuantityUnsaved(int id, int stockQuantity)
+    public async Task<Result<BookDto>> TakeFromStockAsync(int id, int quantity)
     {
-        var book = await _uow.Books.GetBookByIdwithAuthorAndGenre(id);
-        if (book is null)
-        {
-            return new Result<BookDto>(new Exception($"Book {id} not found"));
-        }
-        
-        book.StockQuantity = stockQuantity;
+        if (quantity < 1)
+            return new Result<BookDto>(new ArgumentException($"Quantity of book {id} must be at least 1"));
 
-        _uow.Books.Update(book);
-        return BookMapper.ToDto(book);
+        var taken = await _uow.Books.TryDecrementStockAsync(id, quantity);
+
+        var book = await _uow.Books.Query().AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
+        if (book is null)
+            return new Result<BookDto>(new Exception($"Book {id} not found"));
+
+        return taken
+            ? BookMapper.ToDto(book)
+            : new Result<BookDto>(new InsufficientStockException(book.Name, quantity, book.StockQuantity));
     }
 
     public async Task DeleteBook(int id)

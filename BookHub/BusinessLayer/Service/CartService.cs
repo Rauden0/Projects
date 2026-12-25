@@ -34,6 +34,20 @@ public class CartService : ICartService
             : new Result<CartDto>(new Exception($"Cart owned by user:{userId} not found"));
     }
 
+    public async Task<Result<CartDto>> GetOrCreateCartByUserId(int userId)
+    {
+        var cart = await _uow.Carts.GetCartByUserIdAsync(userId);
+        return cart is not null
+            ? CartMapper.ToDto(cart)
+            : await AddCart(new CreateCartDto { UserId = userId });
+    }
+
+    public async Task<Result<List<CartDto>>> GetCartsByUserId(int userId, ODataQueryOptions<CartDto>? options)
+    {
+        return await CartMapper.ProjectToDto(_uow.Carts.Query().Where(c => c.UserId == userId))
+            .ApplyIfNotNull(options).ToListAsync();
+    }
+
     public async Task<Result<List<CartDto>>> GetCarts(ODataQueryOptions<CartDto>? options)
     {
         return await CartMapper.ProjectToDto(_uow.Carts.Query()).ApplyIfNotNull(options).ToListAsync();

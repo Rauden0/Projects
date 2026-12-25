@@ -1,50 +1,36 @@
 ﻿using BookHub.Mvc.Models.User;
 using BusinessLayer.Dto.Book;
 using BusinessLayer.Dto.Cart;
-using BusinessLayer.Dto.User;
 using BusinessLayer.Service;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BookHub.Mvc.Controller;
+
+[Authorize]
 public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
 {
     private readonly IBookService _bookService;
     private readonly ICartService _cartService;
-    private readonly IUserService _userService;
+    private readonly ICurrentUserService _currentUser;
 
-    public UserCartController(IBookService bookService, ICartService cartService, IUserService userService)
+    public UserCartController(IBookService bookService, ICartService cartService, ICurrentUserService currentUser)
     {
         _bookService = bookService;
         _cartService = cartService;
-        _userService = userService;
+        _currentUser = currentUser;
     }
-    
-    private async Task<int> GetUserCartId()
+
+    private async Task<int?> GetUserIdAsync() => (await _currentUser.GetAsync())?.UserId;
+
+    private async Task FillModel(UserCartViewModel vm, int userId)
     {
-        var email = User.Identity?.Name ?? "unknown";
-        
-        var userResult = await _userService.GetUserByEmailAsync(email!);
-        var userDto = userResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading user {email}: {err.Message}");
-            return new UserDto();
-        });
-        
-        var cartResult = await _cartService.GetCartByUserId(userDto.Id);
-        var cartDto = cartResult.Match(b => b, err =>
-        {
-            ModelState.AddModelError(string.Empty, $"Error loading cart: {err.Message}");
-            return new CartDto();
-        });
-        
-        return cartDto.Id;
-    }
-        
-    private async Task FillModel(UserCartViewModel vm)
-    {
-        var cartDtoId = await GetUserCartId();
-        
-        var cartItemsListResult = await _cartService.GetCartItemsByCartIdAsync(cartDtoId);
+        // A new user has no cart until the first book is added, which is shown as an empty cart.
+        var cart = (await _cartService.GetCartByUserId(userId)).Match<CartDto?>(c => c, _ => null);
+        if (cart is null)
+            return;
+
+        var cartItemsListResult = await _cartService.GetCartItemsByCartIdAsync(cart.Id);
         var cartItemsList = cartItemsListResult.Match(b => b, err =>
         {
             ModelState.AddModelError(string.Empty, $"Error loading cart item list: {err.Message}");
@@ -59,7 +45,7 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
             return new List<BookDto>();
         });
         
-        vm.Id = cartDtoId;
+        vm.Id = cart.Id;
         vm.CartItems = cartItemsList; 
         vm.Books = bookList;
     }
@@ -67,7 +53,9 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
     public async Task<IActionResult> Index()
     {
         var vm = new UserCartViewModel();
-        await FillModel(vm);
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
+        await FillModel(vm, userId);
         if (!ModelState.IsValid)
         {
             ViewData["Error"] = "Error loading model";
@@ -77,11 +65,15 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
     
     public async Task<IActionResult> DecreaseItemQuantity(int id)
     {
-        var cartDtoId = await GetUserCartId();
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
+        var cart = (await _cartService.GetCartByUserId(userId)).Match<CartDto?>(c => c, _ => null);
+        if (cart is null)
+            return RedirectToAction(nameof(Index));
         var cartItemDto = new CartItemDto
         {
             BookId = id,
-            CartId = cartDtoId,
+            CartId = cart.Id,
             Quantity = 1
         };
         await _cartService.RemoveCartItemFromCart(cartItemDto);
@@ -90,11 +82,13 @@ public class UserCartController : Microsoft.AspNetCore.Mvc.Controller
     
     public async Task<IActionResult> IncreaseItemQuantity(int id)
     {
-        var cartDtoId = await GetUserCartId();
+        if (await GetUserIdAsync() is not { } userId)
+            return Forbid();
+        var cart = (await _cartService.GetOrCreateCartByUserId(userId)).IfFail(ex => throw ex);
         var cartItemDto = new CartItemDto
         {
             BookId = id,
-            CartId = cartDtoId,
+            CartId = cart.Id,
             Quantity = 1
         };
         var result = await _cartService.AddCartItemToCart(cartItemDto);

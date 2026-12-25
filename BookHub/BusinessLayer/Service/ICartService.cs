@@ -9,6 +9,9 @@ public interface ICartService
 {
     Task<Result<CartDto>> GetCart(int id);
     Task<Result<CartDto>> GetCartByUserId(int userId);
+    /// <summary>Returns the user's cart and creates an empty one for a user who has none yet.</summary>
+    Task<Result<CartDto>> GetOrCreateCartByUserId(int userId);
+    Task<Result<List<CartDto>>> GetCartsByUserId(int userId, ODataQueryOptions<CartDto>? odataQueryOptions);
     Task<Result<List<CartDto>>> GetCarts(ODataQueryOptions<CartDto>? odataQueryOptions);
     Task<Result<CartDto>> AddCart(CreateCartDto createCartDto);
     Task DeleteCart(int id);

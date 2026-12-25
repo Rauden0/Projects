@@ -21,6 +21,9 @@ public class BookRepository : Repository<Models.Book>, IBookRepository
 
     public Task<List<Models.Genre>> GetGenresByListIds(List<int> ids) =>
         Context.Genres.Where(g => ids.Contains(g.Id)).ToListAsync();
-    
-    
+
+    // The check and the write are one statement, so parallel orders cannot both take the last copy.
+    public async Task<bool> TryDecrementStockAsync(int id, int quantity) =>
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE Books SET StockQuantity = StockQuantity - {quantity} WHERE Id = {id} AND IsRemoved = 0 AND StockQuantity >= {quantity}") == 1;
 }

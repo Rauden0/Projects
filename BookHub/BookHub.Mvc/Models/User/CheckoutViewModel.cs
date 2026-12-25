@@ -7,8 +7,6 @@ namespace BookHub.Mvc.Models.User;
 
 public class CheckoutViewModel
 {
-    public int CartId { get; set; }
-    
     [Required(ErrorMessage = "Musíte vybrat platební metodu.")]
     public PaymentMethodEnum? PaymentMethod { get; set; }
 
