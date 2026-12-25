@@ -1,7 +1,7 @@
 "use server"
 
 import { getSession } from "@auth0/nextjs-auth0";
-import { api, encodeId, messageOf, statusOf } from "@/app/api/server/client";
+import { api, asCurrentUser, encodeId, messageOf, statusOf } from "@/app/api/server/client";
 import { UserData } from "@/app/api/server/types";
 
 export async function fetchUser(id: string | undefined): Promise<UserData | null> {
@@ -35,7 +35,8 @@ export async function fetchOrCreateCurrentUser(): Promise<UserData | null> {
     }
 
     try {
-        const response = await api.post<UserData>("/user", { sub, nickname: nickname ?? name ?? "Player", email });
+        const response = await api.post<UserData>("/user", { nickname: nickname ?? name ?? "Player", email },
+                await asCurrentUser());
         return response.data;
     } catch (error) {
         console.error("Creating the user failed:", messageOf(error));
@@ -55,7 +56,7 @@ export async function patchCurrentUser(formData: FormData): Promise<string | nul
         await api.patch(`/user/${encodeId(session.user.sub)}`, {
             nickname: formData.get("nickname"),
             description: formData.get("description"),
-        });
+        }, await asCurrentUser());
         return null;
     } catch (error) {
         return messageOf(error);
@@ -70,7 +71,8 @@ export async function followTournament(tournamentId: string): Promise<boolean> {
     }
 
     try {
-        await api.patch(`/user/follow/${encodeId(session.user.sub)}`, { id: tournamentId });
+        await api.patch(`/user/follow/${encodeId(session.user.sub)}`, { id: tournamentId },
+                await asCurrentUser());
         return true;
     } catch (error) {
         console.error("Following the tournament failed:", messageOf(error));

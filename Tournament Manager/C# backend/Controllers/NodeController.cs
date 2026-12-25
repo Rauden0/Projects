@@ -1,6 +1,8 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using TournamentBackEnd.Dtos.Node;
+using TournamentBackEnd.Models.Node;
 using TournamentBackEnd.Repository.NodeRepository;
 
 namespace TournamentBackEnd.Controllers;
@@ -16,6 +18,7 @@ public class NodeController : ControllerBase
         _nodeRepository = nodeRepository;
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -23,6 +26,7 @@ public class NodeController : ControllerBase
         return Ok(nodes);
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById([FromRoute] int id)
     {
@@ -37,27 +41,29 @@ public class NodeController : ControllerBase
         var node = await _nodeRepository.GetNodeByIdAsync(id);
         if (node == null) return NotFound();
 
-        if (node.Teams.Count != 2) return Content("Not enought teams");
+        if (node.Teams.Count != 2) return Conflict("Not enough teams");
 
         var team = node.Teams.Find(x => x.Id == nodeDto.TeamId || x.Name == nodeDto.TeamName);
         if (team == null) return NotFound();
-        if (node.Finished) return Content("Already decided");
+        if (node.Finished) return Conflict("Already decided");
+
+        TournamentNode? nextNode = null;
+        if (node.SuccessorId != null)
+        {
+            nextNode = await _nodeRepository.GetNodeByIdAsync(node.SuccessorId.Value);
+            if (nextNode == null) return NotFound();
+            if (nextNode.Teams.Any(x => x.Id == team.Id)) return Conflict("Already advanced");
+            if (nextNode.Teams.Count == 2) return Conflict("Full bracket");
+        }
 
         node.ScoreA = Equals(node.Teams[0], team) ? 1 : 0;
         node.ScoreB = Equals(node.Teams[1], team) ? 1 : 0;
         node.Finished = true;
+        nextNode?.Teams.Add(team);
+        // Both matches are tracked by the same context, so they are saved together.
         await _nodeRepository.UpdateNodeAsync(node);
 
-        if (node.SuccessorId == null) return Ok(node);
-
-        var nextNode = await _nodeRepository.GetNodeByIdAsync(node.SuccessorId.Value);
-        if (nextNode == null) return NotFound();
-        if (nextNode.Teams.Count == 2) return Content("Full bracket");
-        if (nextNode.Teams.Any(x => team.Name == x.Name)) return Content("Already advanced");
-        nextNode.Teams.Add(team);
-        await _nodeRepository.UpdateNodeAsync(nextNode);
-
-        return Ok(nextNode);
+        return Ok(nextNode ?? node);
     }
 
     [HttpPut("/regress/{id:int}")]
@@ -68,10 +74,19 @@ public class NodeController : ControllerBase
         var team = node.Teams.Find(x => x.Id == nodeDto.TeamId || x.Name == nodeDto.TeamName);
 
         if (team == null) return NotFound();
-        if (node.Successors.IsNullOrEmpty()) return Content("Cant regress in a last spot");
-        foreach (var teamI in node.Teams.ToList())
-            if (Equals(teamI, team))
-                node.Teams.Remove(team);
+        if (node.Successors.IsNullOrEmpty()) return Conflict("Cant regress in a last spot");
+        if (node.Finished) return Conflict("The match has already been decided");
+
+        // The match that the team came from has to be decided again.
+        foreach (var previous in node.Successors)
+        {
+            var previousNode = await _nodeRepository.GetNodeByIdAsync(previous.Id);
+            if (previousNode == null || previousNode.Teams.All(t => t.Id != team.Id)) continue;
+            previousNode.Finished = false;
+            previousNode.ScoreA = 0;
+            previousNode.ScoreB = 0;
+        }
+        node.Teams.Remove(team);
         await _nodeRepository.UpdateNodeAsync(node);
 
         return Ok(node);

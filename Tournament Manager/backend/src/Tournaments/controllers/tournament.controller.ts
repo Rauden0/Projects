@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { Result } from '@badrap/result';
 import { Tournament } from '@prisma/client';
-import { parseRequest } from '../../utils';
+import { callerSub } from '../../auth';
+import { parsePaging, parseRequest } from '../../utils';
 import {
     connectUser,
     create,
@@ -66,7 +67,7 @@ export async function getTournaments(req: Request, res: Response) {
             res.status(200).json({
                 items: tournaments,
                 pagination: {
-                    currentPage: Number(tournamentQuery.page) || 1,
+                    currentPage: parsePaging(tournamentQuery).page,
                     totalPages: totalPagesResult.value,
                 },
             });
@@ -91,14 +92,13 @@ export async function createTournament(req: Request, res: Response) {
     if (!request) return;
     const format = request.body.format ?? '';
     const description = request.body.description ?? '';
-    const { adminSub, ...tournamentFields } = request.body;
     const tournamentData = {
-        ...tournamentFields,
+        ...request.body,
         format:format,
         description:description,
         capacity: parseInt(request.body.capacity, 10),
     };
-    const result = await create(tournamentData, adminSub);
+    const result = await create(tournamentData, callerSub(req));
     await handleResponse(res, result);
 }
 
@@ -107,8 +107,7 @@ export async function updateTournament(req: Request, res: Response) {
     if (!request) return;
 
     const id = request.params.id!;
-    const { adminSub, ...tournamentFields } = request.body;
-    const result = await update(id, adminSub, tournamentFields);
+    const result = await update(id, callerSub(req), request.body);
     await handleResponse(res, result);
 }
 
@@ -117,7 +116,7 @@ export async function deleteTournament(req: Request, res: Response) {
     if (!request) return;
 
     const tournamentId = request.params.id!;
-    const result = await deleteTournamentById(tournamentId, request.body.adminSub);
+    const result = await deleteTournamentById(tournamentId, callerSub(req));
     await handleResponse(res, result);
 }
 
@@ -126,7 +125,7 @@ export async function createInviteLink(req: Request, res: Response) {
     if (!request) return;
 
     const tournamentId = request.params.id!;
-    const result = await createTournamentInviteLink(tournamentId, request.body.adminSub);
+    const result = await createTournamentInviteLink(tournamentId, callerSub(req));
     await handleResponse(res, result);
 }
 
@@ -135,6 +134,6 @@ export async function connectUserToTournament(req: Request, res: Response) {
     if (!request) return;
 
     const tournamentInviteId = request.params.inviteId;
-    const result = await connectUser(request.body.userSub, tournamentInviteId);
+    const result = await connectUser(callerSub(req), tournamentInviteId);
     await handleResponse(res, result);
 }

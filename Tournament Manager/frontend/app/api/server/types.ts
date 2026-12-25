@@ -33,7 +33,6 @@ export interface TournamentCreateData {
 export interface UserData {
     sub: string;
     nickname: string;
-    email: string;
     description: string | null;
     lastLogin: string | null;
     registerDate: string | null;

@@ -3,6 +3,7 @@ import { Result } from '@badrap/result';
 import prisma, { withTransaction } from '../../client';
 import { NodeError, NodeErrorType } from './errors';
 import { DbResult } from '../../types';
+import { parsePaging } from '../../utils';
 
 /** Records the winner of a match and moves them to the next one, if there is any. */
 const advance = async (nodeId: string, userSub: string, adminSub: string): DbResult<Node | null> => {
@@ -77,13 +78,11 @@ const readNodeById = async (nodeId: string): DbResult<Node | null> => {
 
 const readPaged = async (query: any): DbResult<Node[]> => {
     try {
-        const { page = 1, limit = 10 } = query;
-        const pageNumber = parseInt(page, 10) || 1;
-        const pageSize = parseInt(limit, 10) || 10;
+        const { page, limit } = parsePaging(query);
 
         const nodes = await prisma.node.findMany({
-            skip: (pageNumber - 1) * pageSize,
-            take: pageSize
+            skip: (page - 1) * limit,
+            take: limit
         });
 
         return Result.ok(nodes);
@@ -96,7 +95,7 @@ const readPaged = async (query: any): DbResult<Node[]> => {
 const getTotalPages = async (query: any): DbResult<number> => {
     try {
         const totalNodes = await prisma.node.count();
-        const totalPages = Math.ceil(totalNodes / (parseInt(query.limit, 10) || 10));
+        const totalPages = Math.ceil(totalNodes / parsePaging(query).limit);
 
         return Result.ok(totalPages);
     } catch (error) {

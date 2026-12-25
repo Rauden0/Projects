@@ -1,6 +1,7 @@
 using api.Repository.Interfaces;
 using api.Repository.TeamRepository;
 using api.Repository.UserRepository;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using TournamentBackEnd.Repository.NodeRepository;
@@ -22,6 +23,14 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowCredentials());
 });
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = builder.Configuration["Auth0:Authority"];
+        options.Audience = builder.Configuration["Auth0:Audience"];
+    });
+builder.Services.AddAuthorization();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -46,5 +55,9 @@ app.UseCors("CorsPolicy");
 
 app.UseHttpsRedirection();
 
-app.MapControllers();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Reading is public ([AllowAnonymous] on the GET actions), every change needs a logged in user.
+app.MapControllers().RequireAuthorization();
 app.Run("http://localhost:5194");

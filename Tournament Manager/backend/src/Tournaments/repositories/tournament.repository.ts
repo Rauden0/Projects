@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import prisma, { withTransaction } from '../../client';
 import { TournamentError, TournamentErrorType } from './errors';
 import { DbResult } from '../../types';
+import { parsePaging } from '../../utils';
 import {
     buildRoundRobinNodes,
     buildSingleEliminationNodes,
@@ -11,6 +12,13 @@ import {
 } from "../../Node/generation/generation";
 import { v4 as uuidv4 } from 'uuid';
 import QueryString from "qs";
+
+/** Everybody can read the tournaments, so the profiles in them do not contain e-mails. */
+const publicProfile = { select: { id: true, sub: true, nickname: true } };
+
+/** Only an admin gets the invite, everybody else would be able to join with it. */
+const withoutInvite = <T extends Tournament>(tournament: T): T =>
+    ({ ...tournament, inviteId: null, inviteIdCreationTime: null });
 
 export interface TournamentData {
     capacity: number;
@@ -85,8 +93,8 @@ export async function create(tournamentData: TournamentData, adminSub: string): 
                 where: { id },
                 include: {
                     rootNode: true,
-                    adminUsers: true,
-                    followers: true,
+                    adminUsers: publicProfile,
+                    followers: publicProfile,
                     tournamentNodes: true,
                 }
             });
@@ -100,16 +108,14 @@ export async function create(tournamentData: TournamentData, adminSub: string): 
 
 export async function readTournamentsPaged(query: QueryString.ParsedQs): Promise<DbResult<Tournament[]>> {
     try {
-        const { page = 1, limit = 10 } = query;
-        const pageNumber = parseInt(String(page), 10) || 1;
-        const pageSize = parseInt(String(limit), 10) || 10;
+        const { page, limit } = parsePaging(query);
 
         const tournaments = await prisma.tournament.findMany({
-            skip: (pageNumber - 1) * pageSize,
-            take: pageSize,
+            skip: (page - 1) * limit,
+            take: limit,
         });
 
-        return Result.ok(tournaments);
+        return Result.ok(tournaments.map(withoutInvite));
     } catch (error) {
         return Result.err(new TournamentError('Error retrieving tournaments.', TournamentErrorType.DatabaseError));
     }
@@ -118,8 +124,7 @@ export async function readTournamentsPaged(query: QueryString.ParsedQs): Promise
 export async function getTotalTournamentsPages(query: QueryString.ParsedQs): Promise<DbResult<number>> {
     try {
         const totalTournaments = await prisma.tournament.count();
-        const pageSize = parseInt(String(query['limit']), 10) || 10;
-        return Result.ok(Math.ceil(totalTournaments / pageSize));
+        return Result.ok(Math.ceil(totalTournaments / parsePaging(query).limit));
     } catch (error) {
         return Result.err(new TournamentError('Error calculating total tournament pages.', TournamentErrorType.DatabaseError));
     }
@@ -196,8 +201,8 @@ export async function readTournamentById(tournamentId: string): DbResult<Tournam
             where: { id: tournamentId },
             include: {
                 rootNode: true,
-                adminUsers: true,
-                followers: true,
+                adminUsers: publicProfile,
+                followers: publicProfile,
                 tournamentNodes: {
                     select: {
                         predecessorNodeUser2Id: true,
@@ -210,7 +215,7 @@ export async function readTournamentById(tournamentId: string): DbResult<Tournam
                         tag: true,
                         id: true,
                         successorId: true,
-                        users: true,
+                        users: publicProfile,
                         finished: true,
                     }
                 }
@@ -221,7 +226,7 @@ export async function readTournamentById(tournamentId: string): DbResult<Tournam
             throw new TournamentError('Tournament not found.', TournamentErrorType.NotFound);
         }
 
-        return Result.ok(tournament);
+        return Result.ok(withoutInvite(tournament));
     } catch (err) {
         return toFailure(err, 'Error retrieving tournament.');
     }

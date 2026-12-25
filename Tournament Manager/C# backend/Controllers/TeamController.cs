@@ -1,6 +1,7 @@
 ﻿using api.Dtos.Team;
 using api.Repository.TeamRepository;
 using api.Repository.UserRepository;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TournamentBackEnd.Mappers;
 using TournamentBackEnd.Models.Team;
@@ -20,6 +21,7 @@ public class TeamController : ControllerBase
         _userRepository = userRepository;
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -27,6 +29,7 @@ public class TeamController : ControllerBase
         return Ok(teams);
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById([FromRoute] int id)
     {

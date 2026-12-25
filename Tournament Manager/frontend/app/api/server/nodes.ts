@@ -1,7 +1,7 @@
 "use server"
 
 import { getSession } from "@auth0/nextjs-auth0";
-import { api, messageOf } from "@/app/api/server/client";
+import { api, asCurrentUser, messageOf } from "@/app/api/server/client";
 
 /** Returns an error message, or null when the winner was saved. */
 export async function advanceNode(nodeId: string, winnerSub: string): Promise<string | null> {
@@ -11,7 +11,7 @@ export async function advanceNode(nodeId: string, winnerSub: string): Promise<st
     }
 
     try {
-        await api.patch(`/nodes/${nodeId}`, { id: winnerSub, adminSub: session.user.sub });
+        await api.patch(`/nodes/${nodeId}`, { id: winnerSub }, await asCurrentUser());
         return null;
     } catch (error) {
         return messageOf(error);

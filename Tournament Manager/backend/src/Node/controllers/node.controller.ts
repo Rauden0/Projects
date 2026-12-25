@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { Result } from '@badrap/result';
 import { Node } from '@prisma/client';
-import { parseRequest } from '../../utils';
+import { callerSub } from '../../auth';
+import { parsePaging, parseRequest } from '../../utils';
 import { NodeError, NodeErrorType } from '../repositories/errors';
 
 import { advance, getTotalPages, readNodeById, readPaged, } from '../repositories/node.repository';
@@ -47,7 +48,7 @@ export async function getNodes(req: Request, res: Response) {
             res.status(200).json({
                 items: Nodes,
                 pagination: {
-                    currentPage: Number(nodeQuery.page) || 1,
+                    currentPage: parsePaging(nodeQuery).page,
                     totalPages: totalPagesResult.value,
                 },
             });
@@ -73,6 +74,6 @@ export async function advanceNode(req: Request, res: Response) {
     const request = await parseRequest(UpdateNodeAdvanceSchema, req, res);
     if (!request) return;
     const id = request.params.id;
-    const result = await advance(id, request.body.id, request.body.adminSub);
+    const result = await advance(id, request.body.id, callerSub(req));
     await handleResponse(res, result);
 }

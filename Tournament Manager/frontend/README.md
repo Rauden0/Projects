@@ -6,6 +6,9 @@ with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/
 First, copy `.env.example` to `.env` and fill in the Auth0 values (`AUTH0_SECRET`, `AUTH0_ISSUER_BASE_URL`,
 `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`). The `.env` file is ignored by git.
 
+The backend accepts changes only with an access token from Auth0. Create an API in Auth0 (Applications > APIs) and set its
+identifier as `AUTH0_AUDIENCE` in the `.env` of both the frontend and the backend.
+
 Then run the development server:
 
 ```bash

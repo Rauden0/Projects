@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireLogin } from '../../auth';
 import {
     createUser,
     deleteUser,
@@ -11,9 +12,9 @@ import {
 const userRouter = express.Router();
 userRouter.get('/', getUsers);
 userRouter.get('/:id', getUserById);
-userRouter.post('/', createUser);
-userRouter.patch('/:id', updateUser);
-userRouter.delete('/:id', deleteUser);
-userRouter.patch('/follow/:id', followTournament);
+userRouter.post('/', requireLogin, createUser);
+userRouter.patch('/:id', requireLogin, updateUser);
+userRouter.delete('/:id', requireLogin, deleteUser);
+userRouter.patch('/follow/:id', requireLogin, followTournament);
 
 export default userRouter;

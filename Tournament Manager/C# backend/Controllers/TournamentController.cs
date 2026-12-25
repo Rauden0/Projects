@@ -2,6 +2,7 @@
 using api.Mappers;
 using api.Models.Enums;
 using api.Repository.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using TournamentBackEnd.Dtos.Tournament;
@@ -21,6 +22,7 @@ public class TournamentController : Controller
         _tournamentRepository = tournamentRepository;
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -28,6 +30,7 @@ public class TournamentController : Controller
         return Ok(tournaments);
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById([FromRoute] int id)
     {
@@ -39,6 +42,9 @@ public class TournamentController : Controller
     [HttpPost]
     public async Task<IActionResult> CreateTournament([FromBody] CreateTournamentDto tournamentDto)
     {
+        if (tournamentDto.TournamentType == TournamentType.SingleElimination && tournamentDto.Capacity % 2 != 0)
+            return BadRequest("Single elimination needs an even number of teams");
+
         var tournament = tournamentDto.ToTournamentFromCreateDto();
         await _tournamentRepository.CreateTournamentAsync(tournament);
         return Ok();
@@ -73,9 +79,9 @@ public class TournamentController : Controller
 
         foreach (var node in tournament.TournamentNodes)
             if (node.Teams.Exists(t => t.Name == team.Name))
-                return Content("Duplicate found");
+                return Conflict("Duplicate found");
         var nodes = FindNodesForNewTeam(tournament);
-        if (nodes.IsNullOrEmpty()) return Content("Full tournament");
+        if (nodes.IsNullOrEmpty()) return Conflict("Full tournament");
         foreach (var node in nodes)
         {
             node.Teams.Add(team);

@@ -1,13 +1,19 @@
 import { User } from '@prisma/client';
 import { Result } from '@badrap/result';
-import prisma from '../../client';
+import prisma, { withTransaction } from '../../client';
 import { UserError, UserErrorType } from './errors';
 import { DbResult } from '../../types';
+import { parsePaging } from '../../utils';
+
+export type PublicUser = Omit<User, 'email'>;
 
 export interface UserData {
     nickname?: string | undefined,
     description?: string | undefined,
 }
+
+/** Everybody can read the profiles, so they do not contain the e-mail. */
+const withoutEmail = <T extends { email: string | null }>({ email: _email, ...profile }: T) => profile;
 
 async function isDuplicate(userSub: string) {
     return prisma.user.findFirst({
@@ -51,8 +57,18 @@ const update = async (userSub: string, userData:UserData): DbResult<User | null>
 
 const deleteUserById = async (userSub: string): DbResult<User | null> => {
     try {
-        const deletedUser = await prisma.user.delete({
-            where: { sub: userSub },
+        const deletedUser = await withTransaction(async (tx) => {
+            // MongoDB does not clean up relations by itself.
+            await tx.user.update({
+                where: { sub: userSub },
+                data: {
+                    tournamentsManaged: { set: [] },
+                    tournamentsFollowed: { set: [] },
+                    tournamentsParticipatedIn: { set: [] },
+                    MatchNodes: { set: [] },
+                },
+            });
+            return tx.user.delete({ where: { sub: userSub } });
         });
         return Result.ok<User | null, UserError>(deletedUser);
     } catch (err) {
@@ -60,7 +76,7 @@ const deleteUserById = async (userSub: string): DbResult<User | null> => {
     }
 };
 
-const readUserById = async (userSub: string): DbResult<User | null> => {
+const readUserById = async (userSub: string): DbResult<PublicUser | null> => {
     try {
         const user = await prisma.user.findUnique({
             where: { sub: userSub },
@@ -73,35 +89,33 @@ const readUserById = async (userSub: string): DbResult<User | null> => {
         if (!user) {
             throw new UserError('User not found.', UserErrorType.NotFound);
         }
-        return Result.ok<User | null, UserError>(user);
+        return Result.ok(withoutEmail(user));
     } catch (err) {
         if (err instanceof UserError) {
-            return Result.err<UserError, User | null>(err);
+            return Result.err(err);
         }
-        return Result.err<UserError, User | null>(new UserError('Error retrieving user.', UserErrorType.DatabaseError));
+        return Result.err(new UserError('Error retrieving user.', UserErrorType.DatabaseError));
     }
 };
 
-const readPaged = async (query: any): Promise<DbResult<User[]>> => {
+const readPaged = async (query: any): DbResult<PublicUser[]> => {
     try {
-        const { page = 1, limit = 10 } = query;
-        const pageNumber = parseInt(page, 10) || 1;
-        const pageSize = parseInt(limit, 10) || 10;
+        const { page, limit } = parsePaging(query);
 
         const users = await prisma.user.findMany({
-            skip: (pageNumber - 1) * pageSize,
-            take: pageSize,
+            skip: (page - 1) * limit,
+            take: limit,
         });
-        return Result.ok<User[], UserError>(users);
+        return Result.ok(users.map(withoutEmail));
     } catch (error) {
-        return Result.err<UserError, User[]>(new UserError('Error retrieving users.', UserErrorType.DatabaseError));
+        return Result.err(new UserError('Error retrieving users.', UserErrorType.DatabaseError));
     }
 };
 
 const getTotalPages = async (query: any): Promise<DbResult<number>> => {
     try {
         const totalUsers = await prisma.user.count();
-        const totalPages = Math.ceil(totalUsers / (parseInt(query.limit, 10) || 10));
+        const totalPages = Math.ceil(totalUsers / parsePaging(query).limit);
 
         return Result.ok<number, UserError>(totalPages);
     } catch (error) {

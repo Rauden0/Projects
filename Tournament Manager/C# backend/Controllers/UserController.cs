@@ -1,6 +1,7 @@
 ﻿using api.Dtos.User;
 using api.Mappers;
 using api.Repository.UserRepository;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace api.Controllers;
@@ -16,6 +17,7 @@ public class UserController : ControllerBase
         _userRepository = userRepository;
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -23,6 +25,7 @@ public class UserController : ControllerBase
         return Ok(users);
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById([FromRoute] int id)
     {
@@ -32,7 +35,7 @@ public class UserController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateUser([FromBody] CreateUserDto createUserDto, [FromRoute] int? id)
+    public async Task<IActionResult> CreateUser([FromBody] CreateUserDto createUserDto)
     {
         var user = createUserDto.ToUserFromCreateDto();
         var userId = await _userRepository.CreateUserAsync(user);
@@ -45,8 +48,8 @@ public class UserController : ControllerBase
         var user = await _userRepository.GetUserByIdAsync(id);
         if (user == null) return NotFound();
 
-        user.FirstName = userDto.FirstName ?? "";
-        user.LastName = userDto.LastName ?? "";
+        user.FirstName = userDto.FirstName ?? user.FirstName;
+        user.LastName = userDto.LastName ?? user.LastName;
 
         await _userRepository.UpdateUserAsync(user);
         return Ok(user);

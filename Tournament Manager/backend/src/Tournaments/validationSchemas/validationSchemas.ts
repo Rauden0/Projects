@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { objectId } from '../../utils';
 
 const isPowerOfTwo = (value: number) => Number.isInteger(Math.log2(value));
 
@@ -27,7 +28,6 @@ export const CreateTournamentSchema = z.object({
             description: z.string().optional(),
             startDate: z.string().datetime(),
             endDate: z.string().datetime(),
-            adminSub: z.string(),
             capacity: z.string().regex(/^\d+$/).refine(value => {
                 const numericValue = parseInt(value);
                 return numericValue % 2 == 0 && numericValue <= 32 && numericValue > 0;
@@ -46,46 +46,36 @@ export const CreateTournamentSchema = z.object({
 export const UpdateTournamentSchema = z.object({
     params: z.object(
         {
-            id: z.string(),
+            id: objectId,
         }),
     body: z.object({
         title: z.string().optional(),
         description: z.string().optional(),
         startDate: z.string().datetime().optional(),
         endDate: z.string().datetime().optional(),
-        adminSub: z.string(),
     })
 });
 
 export const DeleteTournamentSchema = z.object({
     params: z.object({
-        id: z.string(),
-    }),
-    body: z.object({
-        adminSub: z.string(),
-    }),
+        id: objectId,
+    })
 });
 
 export const InviteLinkSchema = z.object({
     params: z.object(
         {
-            id: z.string(),
-        }),
-    body: z.object({
-        adminSub: z.string(),
-    })
+            id: objectId,
+        })
 });
 export const TournamentRequestSchema = z.object({
     params: z.object({
-        id: z.string(),
+        id: objectId,
     }),
 });
 
 export const ConnectUserSchema = z.object({
     params: z.object({
         inviteId: z.string(),
-    }),
-    body: z.object({
-        userSub: z.string(),
     }),
 });

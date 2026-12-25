@@ -21,8 +21,7 @@ public class TeamRepository : ITeamRepository
 
     public async Task<Team?> GetTeamByIdAsync(int id)
     {
-        return await _dbContext.Teams.FirstOrDefaultAsync(i => i.Id == id);
-        //return await _dbContext.Teams.Include(c => c.Members).FirstOrDefaultAsync(i => i.Id == id);
+        return await _dbContext.Teams.Include(c => c.Members).FirstOrDefaultAsync(i => i.Id == id);
     }
 
     public async Task<Team?> GetTeamByNameAsync(string name)

@@ -1,7 +1,7 @@
 "use server"
 
 import { getSession } from "@auth0/nextjs-auth0";
-import { api, messageOf, statusOf } from "@/app/api/server/client";
+import { api, asCurrentUser, messageOf, statusOf } from "@/app/api/server/client";
 import { InviteLink, TournamentCreateData, TournamentData } from "@/app/api/server/types";
 
 const PAGE_SIZE = 100;
@@ -14,7 +14,7 @@ export async function createTournament(formData: TournamentCreateData): Promise<
     }
 
     try {
-        await api.post("/tournament", { ...formData, adminSub: session.user.sub });
+        await api.post("/tournament", formData, await asCurrentUser());
         return null;
     } catch (error) {
         return messageOf(error);
@@ -55,7 +55,7 @@ export async function createInvite(id: string): Promise<InviteLink | null> {
     }
 
     try {
-        const response = await api.post<InviteLink>(`/tournament/invite/${id}`, { adminSub: session.user.sub });
+        const response = await api.post<InviteLink>(`/tournament/invite/${id}`, {}, await asCurrentUser());
         return { inviteId: response.data.inviteId };
     } catch (error) {
         console.error("Creating the invite failed:", messageOf(error));
@@ -72,7 +72,7 @@ export async function joinTournament(inviteId: string): Promise<number> {
     }
 
     try {
-        const response = await api.patch(`/tournament/join/${inviteId}`, { userSub: session.user.sub });
+        const response = await api.patch(`/tournament/join/${inviteId}`, {}, await asCurrentUser());
         return response.status;
     } catch (error) {
         return statusOf(error);

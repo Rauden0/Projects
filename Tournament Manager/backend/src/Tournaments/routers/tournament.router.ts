@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireLogin } from '../../auth';
 import {
     connectUserToTournament,
     createInviteLink,
@@ -12,9 +13,9 @@ import {
 const tournamentRouter = express.Router();
 tournamentRouter.get('/', getTournaments);
 tournamentRouter.get('/:id', getTournamentById);
-tournamentRouter.post('/', createTournament);
-tournamentRouter.patch('/:id', updateTournament);
-tournamentRouter.delete('/:id', deleteTournament);
-tournamentRouter.post('/invite/:id', createInviteLink);
-tournamentRouter.patch('/join/:inviteId', connectUserToTournament)
+tournamentRouter.post('/', requireLogin, createTournament);
+tournamentRouter.patch('/:id', requireLogin, updateTournament);
+tournamentRouter.delete('/:id', requireLogin, deleteTournament);
+tournamentRouter.post('/invite/:id', requireLogin, createInviteLink);
+tournamentRouter.patch('/join/:inviteId', requireLogin, connectUserToTournament)
 export default tournamentRouter;

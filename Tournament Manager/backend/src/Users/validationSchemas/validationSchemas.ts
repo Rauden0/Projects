@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { objectId } from '../../utils';
 
 export const User = z.object({
     id: z.string().optional(),
@@ -18,8 +19,7 @@ export const User = z.object({
 
 export const CreateUserSchema = z.object({
     body: z.object({
-        sub: z.string(),
-        nickname: z.string(),
+        nickname: z.string().trim().min(1),
         email: z.string().email().optional(),
     })
 });
@@ -53,6 +53,6 @@ export const FollowTournamentSchema =
             id: z.string(),
         }),
         body: z.object({
-            id: z.string(),
+            id: objectId,
         }),
     });

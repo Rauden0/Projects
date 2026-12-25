@@ -1,7 +1,18 @@
 import type { Request, Response } from 'express';
-import type { ZodSchema, ZodTypeDef } from 'zod';
+import { z, type ZodSchema, type ZodTypeDef } from 'zod';
 import { fromZodError } from 'zod-validation-error';
 
+
+/** Without the check a malformed id would end as a database error. */
+export const objectId = z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid id');
+
+const MAX_PAGE_SIZE = 100;
+
+export const parsePaging = (query: { page?: unknown, limit?: unknown }) => {
+    const page = Math.max(parseInt(String(query.page), 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(String(query.limit), 10) || 10, 1), MAX_PAGE_SIZE);
+    return { page, limit };
+};
 
 export class NotFoundError extends Error {
 }
