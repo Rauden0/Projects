@@ -10,7 +10,8 @@ public static class UserMapper
         return new User
         {
             FirstName = userDto.FirstName!,
-            LastName = userDto.LastName!
+            LastName = userDto.LastName!,
+            Info = userDto.Info ?? ""
         };
     }
 

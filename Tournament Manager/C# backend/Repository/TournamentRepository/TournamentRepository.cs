@@ -54,8 +54,7 @@ public class TournamentRepository : ITournamentRepository
         tournament.RootNodeId = node?.Id;
         tournament.RootNode = node;
         await UpdateTournamentAsync(tournament);
-        await _dbContext.SaveChangesAsync();
-        return tournament?.Id ?? 0;
+        return tournament.Id;
     }
 
     public async Task<bool> UpdateTournamentAsync(Tournament tournament)
@@ -67,11 +66,23 @@ public class TournamentRepository : ITournamentRepository
 
     public async Task<bool> DeleteTournamentAsync(int id)
     {
-        var tournament = await _dbContext.Tournaments.FindAsync(id);
+        var tournament = await GetTournamentByIdAsync(id);
         if (tournament == null)
             return false;
 
+        // The nodes refer to each other and the tournament refers to its root node, so the links have to go first.
+        tournament.RootNodeId = null;
+        tournament.RootNode = null;
+        foreach (var node in tournament.TournamentNodes)
+        {
+            node.SuccessorId = null;
+            node.Successors.Clear();
+        }
+        await _dbContext.SaveChangesAsync();
+
+        _dbContext.TournamentNodes.RemoveRange(tournament.TournamentNodes);
         _dbContext.Tournaments.Remove(tournament);
+        await _dbContext.SaveChangesAsync();
         return true;
     }
 

@@ -41,31 +41,21 @@ public class NodeController : ControllerBase
 
         var team = node.Teams.Find(x => x.Id == nodeDto.TeamId || x.Name == nodeDto.TeamName);
         if (team == null) return NotFound();
-        if (Equals(node.Teams[0], team)) node.ScoreA = 1;
-        if (Equals(node.Teams[1], team)) node.ScoreB = 1;
+        if (node.Finished) return Content("Already decided");
+
+        node.ScoreA = Equals(node.Teams[0], team) ? 1 : 0;
+        node.ScoreB = Equals(node.Teams[1], team) ? 1 : 0;
+        node.Finished = true;
         await _nodeRepository.UpdateNodeAsync(node);
 
-        if (node.SuccessorId == null) return Content("Already in Final Round");
+        if (node.SuccessorId == null) return Ok(node);
 
-        var nextNode = await _nodeRepository.GetNodeByIdAsync(node.SuccessorId ?? 0);
+        var nextNode = await _nodeRepository.GetNodeByIdAsync(node.SuccessorId.Value);
         if (nextNode == null) return NotFound();
         if (nextNode.Teams.Count == 2) return Content("Full bracket");
         if (nextNode.Teams.Any(x => team.Name == x.Name)) return Content("Already advanced");
-        if (Equals(node.Teams[0], team))
-        {
-            nextNode.Teams.Add(team);
-            node.ScoreA = 1;
-        }
-
-        if (Equals(node.Teams[1], team))
-        {
-            nextNode.Teams.Add(team);
-            node.ScoreB = 1;
-        }
-
+        nextNode.Teams.Add(team);
         await _nodeRepository.UpdateNodeAsync(nextNode);
-        node.Finished = true;
-        await _nodeRepository.UpdateNodeAsync(node);
 
         return Ok(nextNode);
     }

@@ -1,9 +1,11 @@
 ﻿using api.Dtos.Tournament;
 using api.Mappers;
+using api.Models.Enums;
 using api.Repository.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using TournamentBackEnd.Dtos.Tournament;
+using TournamentBackEnd.Models.Node;
 using TournamentBackEnd.Models.Tournament;
 
 namespace TournamentBackEnd.Controllers;
@@ -48,7 +50,10 @@ public class TournamentController : Controller
         var tournament = await _tournamentRepository.GetTournamentByIdAsync(id);
         if (tournament == null) return NotFound();
 
-        tournament.TournamentType = tournamentDto.TournamentType;
+        if (tournament.TournamentType != tournamentDto.TournamentType)
+            return BadRequest("The type cannot be changed, the matches are already created");
+
+        tournament.Title = tournamentDto.Title;
         tournament.Description = tournamentDto.Description ?? "";
         tournament.StartDate = tournamentDto.StartDate;
         tournament.EndDate = tournamentDto.EndDate;
@@ -63,18 +68,44 @@ public class TournamentController : Controller
     {
         var tournament = await _tournamentRepository.GetTournamentByIdAsync(id);
         if (tournament == null) return NotFound();
-        var nodes = tournament.TournamentNodes.FindAll(x => x.Successors.Count == 0 && x.Teams.Count < 2);
-
         var team = await _tournamentRepository.GetTeamByIdAsync(tournamentDto.TeamId, tournamentDto.TeamName);
         if (team == null) return NotFound();
 
         foreach (var node in tournament.TournamentNodes)
             if (node.Teams.Exists(t => t.Name == team.Name))
                 return Content("Duplicate found");
+        var nodes = FindNodesForNewTeam(tournament);
         if (nodes.IsNullOrEmpty()) return Content("Full tournament");
-        nodes.First().Teams.Add(team);
-        await _tournamentRepository.UpdateTournamentNodeAsync(nodes.First());
+        foreach (var node in nodes)
+        {
+            node.Teams.Add(team);
+            await _tournamentRepository.UpdateTournamentNodeAsync(node);
+        }
+
         return Ok(nodes.First());
+    }
+
+    private static List<TournamentNode> FindNodesForNewTeam(Tournament tournament)
+    {
+        if (tournament.TournamentType != TournamentType.RoundRobin)
+            return tournament.TournamentNodes
+                .Where(x => x.Successors.Count == 0 && x.Teams.Count < 2)
+                .Take(1)
+                .ToList();
+
+        // Every team plays once against each of the others: the matches against teams that are already in,
+        // and those that wait for the teams that come later.
+        var matches = tournament.TournamentNodes.OrderBy(n => n.Id).ToList();
+        var teamIndex = matches.SelectMany(n => n.Teams).Select(t => t.Id).Distinct().Count();
+        if (teamIndex >= tournament.Capacity) return new List<TournamentNode>();
+
+        var teamMatches = new List<TournamentNode>();
+        var position = 0;
+        for (var first = 0; first < tournament.Capacity - 1; first++)
+            for (var second = first + 1; second < tournament.Capacity; second++, position++)
+                if (first == teamIndex || second == teamIndex)
+                    teamMatches.Add(matches[position]);
+        return teamMatches;
     }
 
     [HttpDelete("{id:int}")]
@@ -89,6 +120,7 @@ public class TournamentController : Controller
     public async Task<IActionResult> DeleteTeam([FromRoute] int id, RemoveTeamInTournamentDto tournamentDto)
     {
         var tournament = await _tournamentRepository.GetTournamentByIdAsync(id);
+        if (tournament == null) return NotFound();
         foreach (var node in tournament.TournamentNodes)
         {
             var membersToRemove = node.Teams

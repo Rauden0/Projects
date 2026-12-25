@@ -68,7 +68,7 @@ public class NodeRepository : INodeRepository
     public static async Task CreateTournamentNodeSystemRoundRobinAsync(int capacity, int tournamentId,
         TournamentDbContext dbContext)
     {
-        for (var i = 0; i < (capacity-1) * (capacity/2); i++)
+        for (var i = 0; i < capacity * (capacity - 1) / 2; i++)
         {
             var newNode = new TournamentNode
             {

@@ -54,6 +54,7 @@ public class TeamController : ControllerBase
         var updatedTeam = new Team();
         updatedTeam.Id = id;
         updatedTeam.Name = teamDto.Name;
+        updatedTeam.Description = teamDto.Description ?? team.Description;
         await _teamRepository.UpdateTeamAsync(team, updatedTeam);
         return Ok(team);
     }
