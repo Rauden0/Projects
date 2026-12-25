@@ -1,6 +1,6 @@
 use crate::game::entities::game_instance::GameInstance;
 use crate::network::message::ServerMessage;
-use crate::repository::game_repository::GameRepository;
+use crate::repository::game_storage::GameStorage;
 use actix::prelude::*;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -16,7 +16,7 @@ pub struct Lobby {
     pub sessions: HashMap<Uuid, Recipient<ServerMessage>>,
     pub games: HashMap<String, GameInstance>,
     pub player_to_game: HashMap<Uuid, String>,
-    pub repo: GameRepository, // Repository for persisting game instances
+    pub storage: GameStorage, // Persists game instances in the background
 }
 
 impl Actor for Lobby {
@@ -25,7 +25,7 @@ impl Actor for Lobby {
 
 impl Lobby {
 
-    pub fn new(repo: GameRepository, recovered_games: Vec<GameInstance>) -> Self {
+    pub fn new(storage: GameStorage, recovered_games: Vec<GameInstance>) -> Self {
         let mut games = HashMap::new();
         let mut player_to_game = HashMap::new();
 
@@ -41,7 +41,7 @@ impl Lobby {
             sessions: HashMap::new(),
             games,
             player_to_game,
-            repo, // Store the repository for future persistence calls
+            storage,
         }
     }
 }

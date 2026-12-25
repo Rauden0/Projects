@@ -230,15 +230,15 @@ impl Board {
     pub fn random_layout() -> (Vec<ResourceType>, Vec<u8>) {
         let (mut resources, mut numbers) = Self::test_layout();
 
-        resources.pop();
         numbers.pop();
 
         let mut rng = rand::thread_rng();
         resources.shuffle(&mut rng);
         numbers.shuffle(&mut rng);
 
-        resources.push(ResourceType::Desert);
-        numbers.push(0);
+        // The desert has no number, wherever it ends up.
+        let desert = resources.iter().position(|r| *r == ResourceType::Desert).unwrap_or(numbers.len());
+        numbers.insert(desert, 0);
 
         (resources, numbers)
     }
@@ -363,9 +363,8 @@ impl Board {
         vertices.iter().any(|&vcoord| {
             if let Some(v) = self.vertices.get(&vcoord) {
                 if let Some(id) = v.owner {
-                    if id == player_id { 
-                        return true;
-                    }
+                    // An opponent's settlement cuts the road off.
+                    return id == player_id;
                 }
 
                 if v.adjacent_edges.iter().any(|&ek| {
@@ -428,17 +427,17 @@ impl Board {
                         edge.adjacent_vertices.0
                     };
 
-                    if let Some(v) = board.vertices.get(&next_vertex) {
-                        if let Some(owner) = v.owner {
-                            if owner != player_id {
-                                continue;
-                            }
-                        }
-                    }
+                    // The road may end at an opponent's settlement, but cannot continue behind it.
+                    let is_blocked = board.vertices.get(&next_vertex)
+                        .and_then(|v| v.owner)
+                        .is_some_and(|owner| owner != player_id);
 
                     visited_edges.insert(edge_coord);
-                    let len =
-                        1 + dfs(board, next_vertex, player_id, player_edges, visited_edges);
+                    let len = if is_blocked {
+                        1
+                    } else {
+                        1 + dfs(board, next_vertex, player_id, player_edges, visited_edges)
+                    };
                     visited_edges.remove(&edge_coord);
 
                     max_len = max_len.max(len);

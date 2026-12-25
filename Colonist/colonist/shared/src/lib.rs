@@ -68,8 +68,6 @@ pub enum ClientRequest {
     MonopolyChoice {
         resource: ResourceType,
     },
-    /// DEBUG: Auto-complete initial placement phase for all players
-    DebugAutoInitialPlacement,
 }
 
 #[derive(Debug, Serialize, Clone, Deserialize)]
@@ -123,7 +121,8 @@ pub enum ServerMessage {
     },
     DevCardBought {
         player_id: Uuid,
-        card_type: DevCardType,
+        /// Only sent to the player who bought the card
+        card_type: Option<DevCardType>,
     },
     DevCardPlayed {
         player_id: Uuid,
@@ -301,10 +300,14 @@ pub struct PlayerInfo {
     pub name: String,
     pub color: String,
     pub victory_points: u8,
+    /// Unplayed development cards, only filled in for the player who receives the message
     pub dev_cards: Vec<DevCardType>,
+    pub dev_card_count: usize,
     /// Ports this player has access to (from settlements/cities on port vertices)
     pub ports: Vec<PortType>,
+    /// Exact resources, only filled in for the player who receives the message
     pub resources: Resources,
+    pub resource_count: u32,
     pub knights_played: usize,
     pub roads_count: usize,
     pub has_longest_road: bool,

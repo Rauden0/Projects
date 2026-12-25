@@ -71,26 +71,6 @@ pub fn GamePage() -> impl IntoView {
                         >
                     "LEAVE GAME"
                     </button>
-                    // Debug button - always visible, disabled when not applicable
-                    <button
-                        class="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg font-bold transition-all shadow-lg active:scale-95 text-xs border-2 border-purple-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-purple-600"
-                        disabled=move || {
-                            logging::log!("Checking if Skip Setup button should be disabled...");
-                            logging::log!("Current game phase: {:?}", state.game_phase.get());
-                            let phase = move || state.game_phase.get();
-                            let ws_ready = state.ws_sender.get().is_some();
-                            !ws_ready || !(phase() == shared::GamePhase::InitialPlacementRound1 ||
-                                           phase() == shared::GamePhase::InitialPlacementRound2)
-                        }
-                        on:click=move |_| {
-                            logging::log!("Skip setup button clicked");
-                            state.send(ClientRequest::DebugAutoInitialPlacement);
-                        }
-                        title="Skip initial placement phase (debug)"
-                    >
-                        "⚡ SKIP SETUP"
-                    </button>
-
                     <button
                         class="bg-orange-600 hover:bg-orange-500 text-white px-6 py-2 rounded-lg font-bold transition-all shadow-lg active:scale-95 text-sm"
                         on:click=move |_| state.send(ClientRequest::EndTurn)
@@ -131,10 +111,7 @@ pub fn GamePage() -> impl IntoView {
                                             move |players| {
                                                 players.iter()
                                                     .find(|p| p.player_id == player_id)
-                                                    .map(|p| {
-                                                        let r = &p.resources;
-                                                        (r.brick + r.lumber + r.wool + r.grain + r.ore) as i32
-                                                    })
+                                                    .map(|p| p.resource_count as i32)
                                                     .unwrap_or(0)
                                             }
                                         );
@@ -144,7 +121,7 @@ pub fn GamePage() -> impl IntoView {
                                             move |players| {
                                                 players.iter()
                                                     .find(|p| p.player_id == player_id)
-                                                    .map(|p| p.dev_cards.len() as i32)
+                                                    .map(|p| p.dev_card_count as i32)
                                                     .unwrap_or(0)
                                             }
                                         );
@@ -299,9 +276,9 @@ pub fn GamePage() -> impl IntoView {
                     </div>
                     <div class="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
                         <For
-                            each=move || state.messages.get().into_iter().rev()
-                            key=|msg| msg.clone()
-                            children=move |msg| view! {
+                            each=move || state.messages.get().into_iter().enumerate().rev()
+                            key=|(index, _)| *index
+                            children=move |(_, msg)| view! {
                                 <div class="text-[11px] font-mono text-slate-400 border-l-2 border-slate-700 pl-2 py-1 bg-slate-800/20">
                                     {msg}
                                 </div>

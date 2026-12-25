@@ -1,5 +1,5 @@
 use crate::lobby::GameInstance;
-use shared::ResourceType::{Brick, Ore, Sheep, Wheat, Wood};
+use crate::game::entities::resources::ResourceSet;
 use shared::ServerMessage;
 use uuid::Uuid;
 
@@ -8,53 +8,38 @@ pub fn handle_discard_cards(pid: Uuid, resources: shared::Resources, game: &mut 
         return Err("You are not required to discard right now".to_string());
     }
 
-    let tm = &mut game.turn_manager;
-    let mut discard_set = crate::game::entities::resources::ResourceSet::new();
-    discard_set.add(Brick, resources.brick as u32);
-    discard_set.add(Wood, resources.lumber as u32);
-    discard_set.add(Sheep, resources.wool as u32);
-    discard_set.add(Wheat, resources.grain as u32);
-    discard_set.add(Ore, resources.ore as u32);
-
-    match tm.bank.players.get_mut(&pid) {
-        Some(player) => {
-            if player.resources.can_pay(&discard_set) {
-                player.resources.take_set(&discard_set);
-
-                game.pending_discards.remove(&pid);
-                let count = resources.brick + resources.lumber + resources.wool + resources.grain + resources.ore;
-
-                Ok(ServerMessage::CardsDiscarded {
-                    player_id: pid,
-                    count: count as usize,
-                })
-            } else {
-                Err("Not enough resources to discard".to_string())
-            }
-        }
-        None => Err("Player not found".to_string())
+    let count = game.required_discard(pid);
+    let discard_set = ResourceSet::from(&resources);
+    if discard_set.get_cards_total() != count {
+        return Err(format!("You have to discard exactly {} cards", count));
     }
+
+    game.turn_manager.bank.collect_from_player(pid, discard_set).map_err(|e| e.to_string())?;
+    game.pending_discards.remove(&pid);
+
+    Ok(ServerMessage::CardsDiscarded {
+        player_id: pid,
+        count: count as usize,
+    })
 }
 
 pub fn handle_buy_dev_card(pid: Uuid, game: &mut GameInstance) -> Result<ServerMessage, String> {
-    let tm = &mut game.turn_manager;
-    if pid != tm.current_player_id { return Err("Wait for your turn!".to_string()); }
+    game.require_rolled_turn(pid)?;
 
-    tm.buy_dev_card()
+    game.turn_manager.buy_dev_card()
         .map(|card_type| {
             ServerMessage::DevCardBought {
                 player_id: pid,
-                card_type,
+                card_type: Some(card_type),
             }
         })
-        .map_err(|e| format!("{:?}", e))
+        .map_err(|e| e.to_string())
 }
 
 pub fn handle_play_dev_card(pid: Uuid, card: shared::DevCardType, target: Option<shared::DevCardTarget>, game: &mut GameInstance) -> Result<ServerMessage, String> {
-    let tm = &mut game.turn_manager;
-    if pid != tm.current_player_id { return Err("Wait for your turn!".to_string()); }
+    game.require_free_turn(pid)?;
 
-    tm.play_development_card(card.clone(), target)
+    game.turn_manager.play_development_card(card.clone(), target)
         .map(|_| {
             // If a knight was played, the player must move the robber
             if card == shared::DevCardType::Knight {
@@ -77,38 +62,46 @@ pub fn handle_play_dev_card(pid: Uuid, card: shared::DevCardType, target: Option
                 card_type: card,
             }
         })
-        .map_err(|e| format!("{:?}", e))
+        .map_err(|e| e.to_string())
 }
 
 pub fn handle_move_robber(pid: Uuid, q: i32, r: i32, game: &mut GameInstance) -> Result<ServerMessage, String> {
-    let tm = &mut game.turn_manager;
-    if pid != tm.current_player_id { return Err("Wait for your turn!".to_string()); }
+    if game.seven_roller != Some(pid) && game.knight_mover != Some(pid) {
+        return Err("You cannot move the robber now".to_string());
+    }
+    if !game.pending_discards.is_empty() {
+        return Err("Wait until all players discard their cards".to_string());
+    }
 
-    tm.move_robber((q, r))
+    game.turn_manager.move_robber((q, r))
         .map(|_| {
             game.seven_roller = None; // Reset seven_roller logic
             game.knight_mover = None; // Reset knight_mover logic
+            game.robbable_players = game.find_robbable_players(pid);
             ServerMessage::RobberMoved {
                 player_id: pid,
                 new_q: q,
                 new_r: r,
             }
         })
-        .map_err(|e| format!("{:?}", e))
+        .map_err(|e| e.to_string())
 }
 
 pub fn handle_steal_from_player(pid: Uuid, victim_id: Uuid, game: &mut GameInstance) -> Result<ServerMessage, String> {
-    let tm = &mut game.turn_manager;
+    if pid != game.turn_manager.current_player_id || !game.robbable_players.contains(&victim_id) {
+        return Err("You cannot rob this player".to_string());
+    }
 
-    tm.steal_card(pid, victim_id)
+    game.turn_manager.steal_card(pid, victim_id)
         .map(|resource| {
+            game.robbable_players.clear();
             ServerMessage::PlayerRobbed {
                 thief_id: pid,
                 victim_id,
                 resource,
             }
         })
-        .map_err(|e| format!("{:?}", e))
+        .map_err(|e| e.to_string())
 }
 
 pub fn handle_year_of_plenty_choice(
@@ -121,10 +114,16 @@ pub fn handle_year_of_plenty_choice(
         return Err("You don't have a pending Year of Plenty".to_string());
     }
 
-    let tm = &mut game.turn_manager;
+    let mut chosen = ResourceSet::new();
+    chosen.add(resource1, 1);
+    chosen.add(resource2, 1);
 
-    tm.bank.game_resources.take(resource1, 1);
-    tm.bank.game_resources.take(resource2, 1);
+    let tm = &mut game.turn_manager;
+    // The desert is no resource and add() skips it, so the total has to be checked too.
+    if chosen.get_cards_total() != 2 || !tm.bank.game_resources.can_pay(&chosen) {
+        return Err("The bank does not have these resources".to_string());
+    }
+    tm.bank.game_resources.take_set(&chosen);
 
     {
         let player = tm
@@ -133,8 +132,7 @@ pub fn handle_year_of_plenty_choice(
             .get_mut(&pid)
             .ok_or_else(|| "Player not found".to_string())?;
 
-        player.resources.add(resource1, 1);
-        player.resources.add(resource2, 1);
+        player.resources.add_set(&chosen);
     }
 
     game.year_of_plenty_pending = None;
@@ -159,7 +157,7 @@ pub fn handle_monopoly_choice(
 
     // Collect all resources of this type from all other players
     let total_stolen = tm.bank.collect_resource_from_all_to_player(pid, resource)
-        .map_err(|e| format!("{:?}", e))?;
+        .map_err(|e| e.to_string())?;
 
     game.monopoly_pending = None;
 

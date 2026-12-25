@@ -10,9 +10,9 @@ pub fn GameLog() -> impl IntoView {
             <h3 class="text-orange-400 font-bold mb-2">"HERNÍ LOG"</h3>
             <div class="flex flex-col-reverse">
                 <For
-                    each=move || state.messages.get()
-                    key=|m| m.clone()
-                    children=|m| view! { <p class="text-sm border-b border-gray-700 py-1 italic">"> " {m}</p> }
+                    each=move || state.messages.get().into_iter().enumerate()
+                    key=|(index, _)| *index
+                    children=|(_, m)| view! { <p class="text-sm border-b border-gray-700 py-1 italic">"> " {m}</p> }
                 />
             </div>
         </div>

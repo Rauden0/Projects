@@ -130,20 +130,29 @@ impl Player {
     }
 
 }
-impl From<&Player> for PlayerInfo {
-    fn from(p: &Player) -> Self {
+impl Player {
+    /// What another player may see about this one. Only the player themselves gets the exact cards.
+    pub fn to_info(&self, viewer: Uuid) -> PlayerInfo {
+        let held_cards: Vec<_> = self.dev_cards.iter()
+            .filter(|c| !c.is_played())
+            .map(|c| c.get_type())
+            .collect();
+        let is_viewer = viewer == self.id;
+
         PlayerInfo {
-            player_id: p.id,
-            name: p.name.clone(),
-            color: p.colour.to_string(),
-            victory_points: p.get_victory_points(),
-            dev_cards: p.dev_cards.iter().map(|c| c.get_type()).collect(),
-            ports: p.ports.iter().map(|port| port.into()).collect(),
-            resources: Resources::from(&p.resources),
-            knights_played: p.knight_played,
-            roads_count: p.longest_road,
-            has_longest_road: false,  // Cannot determine without TurnManager context
-            has_largest_army: false,  // Cannot determine without TurnManager context
+            player_id: self.id,
+            name: self.name.clone(),
+            color: self.colour.to_string(),
+            victory_points: self.get_victory_points(),
+            dev_card_count: held_cards.len(),
+            dev_cards: if is_viewer { held_cards } else { Vec::new() },
+            ports: self.ports.iter().map(|port| port.into()).collect(),
+            resource_count: self.resources.get_cards_total(),
+            resources: if is_viewer { Resources::from(&self.resources) } else { Resources::default() },
+            knights_played: self.knight_played,
+            roads_count: self.longest_road,
+            has_longest_road: false,  // Filled in by GameInstance
+            has_largest_army: false,  // Filled in by GameInstance
         }
     }
 }

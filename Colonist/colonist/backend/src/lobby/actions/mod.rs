@@ -1,5 +1,4 @@
 use crate::lobby::{GameInstance, Lobby};
-use actix::prelude::Context;
 use shared::{ClientRequest, ServerMessage};
 use uuid::Uuid;
 
@@ -13,17 +12,16 @@ pub fn handle_lobby_action(
     lobby: &mut Lobby,
     pid: Uuid,
     req: ClientRequest,
-    ctx: &mut Context<Lobby>,
 ) {
     match req {
         ClientRequest::CreateGame { player_count } => {
-            lobby.handle_create_game(pid, player_count, ctx);
+            lobby.handle_create_game(pid, player_count);
         }
 
-        ClientRequest::JoinGame { game_id } => lobby.handle_join_game(pid, game_id, ctx),
+        ClientRequest::JoinGame { game_id } => lobby.handle_join_game(pid, game_id),
 
         ClientRequest::LeaveGame { game_id } => {
-            lobby.handle_leave_game(pid, game_id, ctx);
+            lobby.handle_leave_game(pid, game_id);
         }
 
         ClientRequest::GetLobbyList => lobby.broadcast_lobby_status(),
@@ -79,3 +77,6 @@ pub fn handle_game_request(
         _ => Err("Action not implemented yet".to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -58,7 +58,7 @@ To run the full stack, you will need **three separate terminal windows/tabs** op
     cd frontend
     trunk serve
     ```
-*Note: This will compile the code to WebAssembly. Once it says "Successfully built", the game is live at **http://localhost:8080**.*
+*Note: This will compile the code to WebAssembly. Once it says "Successfully built", the game is live at **http://localhost:3000** (the backend listens on port 8080; set `COLONIST_WS_URL` when building to use another server).*
 
 ---
 
@@ -66,4 +66,4 @@ To run the full stack, you will need **three separate terminal windows/tabs** op
 
 * **📂 `shared/`**: Common logic used by both ends. This includes `ServerMessage` enums, `PlayerInfo` structs, and resource management logic.
 * **📂 `backend/`**: The Actix-web server, the core game engine (dice, hexes, robber), and the PostgreSQL repository.
-* **📂 `frontend/`**: The Yew client, UI components, and the Canvas-based game board.
+* **📂 `frontend/`**: The Leptos client, UI components, and the Canvas-based game board.

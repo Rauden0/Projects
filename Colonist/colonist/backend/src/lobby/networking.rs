@@ -1,10 +1,8 @@
-use actix::{AsyncContext, Context, WrapFuture};
 use log::{error, info, warn};
 use uuid::Uuid;
 use shared::ServerMessage::MustMoveRobber;
 use crate::lobby::Lobby;
 use crate::network::message::ServerMessage;
-use crate::game::entities::bonus_points::BonusCard;
 use crate::game::entities::building::VertexBuilding;
 use crate::game::entities::game_instance::GameInstance;
 
@@ -40,6 +38,7 @@ impl Lobby
     pub fn broadcast_lobby_status(&self) {
         info!("Broadcasting lobby status to all players");
         let games_data: Vec<(String, usize, usize)> = self.games.iter()
+            .filter(|(_, game)| !game.turn_manager.game_over)
             .map(|(gid, game)| (gid.clone(), game.player_ids.len(), game.max_players))
             .collect();
 
@@ -51,10 +50,7 @@ impl Lobby
     fn send_game_started(&self, pid: Uuid, game_id: &str) {
         let Some(game) = self.games.get(game_id) else { return };
 
-        let players: Vec<shared::PlayerInfo> = game.player_ids.iter()
-            .filter_map(|&id| game.turn_manager.get_player_info(id))
-            .map(|p| p.into())
-            .collect();
+        let players = game.get_all_players_info(pid);
 
         let board = shared::BoardState {
             hexes: game.turn_manager.board.hexes.iter().map(|(c, h)| shared::HexInfo {
@@ -88,7 +84,7 @@ impl Lobby
 
         let sync_msg = shared::ServerMessage::FullStateSync {
             player_id: pid,
-            players: game.get_all_players_info(),
+            players: game.get_all_players_info(pid),
             board: game.turn_manager.board.to_info(game.turn_manager.robber.pos),
             game_phase: game.phase.clone(),
             current_turn_player_id: game.turn_manager.current_player_id(),
@@ -101,8 +97,42 @@ impl Lobby
             self.send_secret_victory_points_to_player(pid, &game_id.to_string());
         }
 
-        if game.seven_roller == Some(pid) {
+        self.send_pending_prompts(pid, game_id);
+    }
+
+    /// Asks the player for everything the game is waiting for, so that a reload cannot block it.
+    pub(crate) fn send_pending_prompts(&self, pid: Uuid, game_id: &str) {
+        let Some(game) = self.games.get(game_id) else { return };
+
+        if game.pending_discards.contains(&pid) {
+            self.send_server_msg(pid, shared::ServerMessage::MustDiscardCards {
+                player_id: pid,
+                count: game.required_discard(pid) as usize,
+            });
+        }
+        if game.turn_manager.current_player_id != pid {
+            return;
+        }
+
+        if game.pending_discards.is_empty() && (game.seven_roller == Some(pid) || game.knight_mover == Some(pid)) {
             self.send_server_msg(pid, MustMoveRobber { player_id: pid });
+        }
+        if !game.robbable_players.is_empty() {
+            self.send_server_msg(pid, shared::ServerMessage::CanRobPlayers {
+                player_ids: game.robbable_players.iter().copied().collect(),
+            });
+        }
+        if game.year_of_plenty_pending == Some(pid) {
+            self.send_server_msg(pid, shared::ServerMessage::MustChooseYearOfPlentyResources { player_id: pid });
+        }
+        if game.monopoly_pending == Some(pid) {
+            self.send_server_msg(pid, shared::ServerMessage::MustChooseMonopolyResource { player_id: pid });
+        }
+        if game.free_roads_remaining > 0 {
+            self.send_server_msg(pid, shared::ServerMessage::MustPlaceRoads {
+                player_id: pid,
+                roads_remaining: game.free_roads_remaining,
+            });
         }
     }
     pub(crate) fn send_error(&self, pid: Uuid, error_msg: &str) {
@@ -116,7 +146,6 @@ impl Lobby
     for &pid in &game.player_ids {
         if let Some(player) = game.turn_manager.get_player_info(pid) {
             let res: shared::Resources = (&player.resources).into();
-            info!("Sending resource update to pid {}: {:?}", pid, res);
             let msg = shared::ServerMessage::ResourceUpdate {
                 player_id: pid,
                 resources: res,
@@ -127,18 +156,11 @@ impl Lobby
     }
 
     pub(crate) fn broadcast_players_update(&self, gid: &str) {
-        if let Some(game) = self.games.get(gid) {
-            let players: Vec<shared::PlayerInfo> = game.player_ids.iter()
-                .filter_map(|&pid| game.turn_manager.get_player_info(pid).map(|p| (pid, p)))
-                .map(|(pid, p)| {
-                    let mut info = shared::PlayerInfo::from(p);
-                    info.has_longest_road = game.turn_manager.road_bonus.holder() == Some(pid);
-                    info.has_largest_army = game.turn_manager.army_bonus.holder() == Some(pid);
-                    info
-                })
-                .collect();
-            let msg = shared::ServerMessage::PlayersUpdate { players };
-            self.broadcast_to_game(gid, msg);
+        let Some(game) = self.games.get(gid) else { return };
+        for &pid in &game.player_ids {
+            self.send_server_msg(pid, shared::ServerMessage::PlayersUpdate {
+                players: game.get_all_players_info(pid),
+            });
         }
     }
     pub fn send_secret_victory_points_to_player(&self, pid: Uuid, gid: &String) {
@@ -152,12 +174,9 @@ impl Lobby
             error!("Game not found for UUID: {}", gid);
         }
     }
-    pub fn save_game_async(&self, gid: &str, ctx: &mut Context<Self>) {
-        if let Some(instance) = self.games.get(gid).cloned() {
-            let repo = self.repo.clone();
-            ctx.spawn(async move {
-                let _ = repo.save_game_instance(&instance).await;
-            }.into_actor(self));
+    pub fn save_game(&self, gid: &str) {
+        if let Some(game) = self.games.get(gid) {
+            self.storage.save(game.clone());
         }
     }
     pub fn refresh_game_for_all(&mut self, gid: &str) {

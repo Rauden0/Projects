@@ -1,4 +1,5 @@
 use sqlx::{postgres::PgPool, Row};
+use log::error;
 use serde_json::Value;
 use crate::game::entities::game_instance::GameInstance;
 
@@ -45,8 +46,11 @@ impl GameRepository {
         for row in rows {
             let json_value: Value = row.get("state_json");
 
-            let inst: GameInstance = serde_json::from_value(json_value)?;
-            instances.push(inst);
+            // One unreadable game must not prevent the others from being recovered.
+            match serde_json::from_value::<GameInstance>(json_value) {
+                Ok(inst) => instances.push(inst),
+                Err(e) => error!("Skipping a saved game that cannot be read: {}", e),
+            }
         }
         Ok(instances)
     }

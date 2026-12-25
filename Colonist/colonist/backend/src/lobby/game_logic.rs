@@ -4,10 +4,10 @@ use crate::lobby::Lobby;
 
 impl Lobby
 {
-    pub(crate) fn advance_initial_placement(&mut self, gid: &str) -> bool {
+    pub(crate) fn advance_initial_placement(&mut self, gid: &str) {
         let game = match self.games.get_mut(gid) {
             Some(g) => g,
-            None => return false,
+            None => return,
         };
 
         let max_settlements = game.max_players * 2;
@@ -16,7 +16,7 @@ impl Lobby
             info!("Initial placement complete, transitioning to regular play");
             game.phase = GamePhase::RegularPlay;
             game.turn_manager.reset_order();
-            return true;  // Signal that we transitioned to regular play
+            return;
         }
 
         let settlements_in_round1 = game.max_players;
@@ -44,6 +44,5 @@ impl Lobby
         }
 
         info!("Initial placement: Now player {} (slot {})'s turn", game.turn_manager.current_player_id, game.turn_manager.current_player_index);
-        false  // Did not transition to regular play
     }
 }

@@ -2,6 +2,7 @@ use leptos::*;
 use shared::{ClientRequest, ServerMessage, Resources, PlayerInfo, HexInfo, BuildingInfo, GamePhase, PortInfo};
 use gloo_net::websocket::futures::WebSocket;
 use gloo_net::websocket::Message;
+use gloo_timers::future::TimeoutFuture;
 use futures::{SinkExt, StreamExt};
 use futures::channel::mpsc::UnboundedSender;
 use uuid::Uuid;
@@ -93,6 +94,20 @@ impl GameState {
         } else {
             logging::error!("Cannot send: WebSocket not connected!");
         }
+    }
+
+    /// Forgets everything that is only valid during one turn.
+    fn reset_turn_state(&self) {
+        self.waiting_for_discards.set(false);
+        self.must_discard_count.set(None);
+        self.must_move_robber.set(false);
+        self.must_steal_from_players.set(Vec::new());
+        self.free_roads_remaining.set(0);
+        self.build_mode.set(BuildMode::None);
+        self.year_of_plenty_pending.set(false);
+        self.monopoly_pending.set(false);
+        self.incoming_trades.set(Vec::new());
+        self.my_pending_trade.set(None);
     }
 
     pub fn process_message(&self, text: String) {
@@ -239,7 +254,7 @@ impl GameState {
                     logging::log!("Next turn: Player {}", player_id);
                     self.current_turn_player.set(player_id);
                     self.last_dice_roll.set(None); // Clear dice roll for new turn
-                    self.waiting_for_discards.set(false); // Clear waiting state on turn change
+                    self.reset_turn_state();
 
                     let player_name = self.players.get_untracked()
                         .iter()
@@ -275,17 +290,10 @@ impl GameState {
                 ServerMessage::DevCardBought { player_id, card_type } => {
                     logging::log!("Player {} bought dev card: {:?}", player_id, card_type);
 
-                    // If it's me, add to my cards
-                    if Some(player_id) == self.player_id.get_untracked() {
-                        self.my_dev_cards.update(|cards| cards.push(card_type.clone()));
+                    // The type is only sent to the player who bought the card
+                    if let Some(card_type) = card_type.clone() {
+                        self.my_dev_cards.update(|cards| cards.push(card_type));
                     }
-
-                    // Update player's dev_cards in the players list
-                    self.players.update(|players| {
-                        if let Some(player) = players.iter_mut().find(|p| p.player_id == player_id) {
-                            player.dev_cards.push(card_type.clone());
-                        }
-                    });
 
                     let player_name = self.players.get_untracked()
                         .iter()
@@ -294,11 +302,12 @@ impl GameState {
                         .unwrap_or_else(|| format!("Player {}", player_id));
 
                     let card_name = match card_type {
-                        shared::DevCardType::Knight => "Knight",
-                        shared::DevCardType::VictoryPoint => "Victory Point",
-                        shared::DevCardType::RoadBuilding => "Road Building",
-                        shared::DevCardType::Monopoly => "Monopoly",
-                        shared::DevCardType::YearOfPlenty => "Year of Plenty",
+                        Some(shared::DevCardType::Knight) => "Knight",
+                        Some(shared::DevCardType::VictoryPoint) => "Victory Point",
+                        Some(shared::DevCardType::RoadBuilding) => "Road Building",
+                        Some(shared::DevCardType::Monopoly) => "Monopoly",
+                        Some(shared::DevCardType::YearOfPlenty) => "Year of Plenty",
+                        None => "development",
                     };
 
                     self.messages.update(|m| m.push(format!("{} bought a {} card", player_name, card_name)));
@@ -347,6 +356,9 @@ impl GameState {
                 ServerMessage::RobberMoved { player_id, new_q, new_r } => {
                     logging::log!("Player {} moved robber to ({}, {})", player_id, new_q, new_r);
                     self.robber_pos.set(Some((new_q, new_r)));
+                    if Some(player_id) == self.player_id.get_untracked() {
+                        self.must_move_robber.set(false);
+                    }
 
                     let player_name = self.players.get_untracked()
                         .iter()
@@ -675,6 +687,8 @@ impl GameState {
                     last_dice_roll,
                 } => {
                     logging::log!("Full state sync received for player {}", player_id);
+                    // The server repeats everything it still waits for right after this message.
+                    self.reset_turn_state();
                     self.player_id.set(Some(player_id));
                     self.players.set(players.clone());
                     self.hexes.set(board.hexes);
@@ -774,6 +788,34 @@ impl GameState {
     }
 }
 
+const RECONNECT_DELAY_MS: u32 = 2_000;
+
+/// Reads messages until the connection closes.
+async fn run_connection(state: GameState, ws: WebSocket) {
+    let (mut write, mut read) = ws.split();
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<Message>();
+    spawn_local(async move {
+        while let Some(msg) = rx.next().await {
+            if write.send(msg).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut tx = Some(tx);
+    while let Some(Ok(msg)) = read.next().await {
+        // The server greets every new connection, so the first message proves that it works.
+        if let Some(tx) = tx.take() {
+            state.ws_sender.set(Some(tx));
+            state.is_connecting.set(false);
+            state.connection_error.set(None);
+        }
+        if let Message::Text(text) = msg {
+            state.process_message(text);
+        }
+    }
+}
+
 pub fn provide_game_state() {
     let player_id_to_use = (|| {
         let window = web_sys::window()?;
@@ -843,42 +885,20 @@ pub fn provide_game_state() {
         secret_victory_points: create_rw_signal(0),
     };
 
-    let state_clone = state;
     spawn_local(async move {
-        let ws_url = format!("ws://127.0.0.1:8080/ws?id={}", player_id_to_use);
-        logging::log!("Connecting to WebSocket at {}", ws_url);
-        match WebSocket::open(&ws_url) {
-            Ok(ws) => {
-                logging::log!("WebSocket Connected!");
-                let (mut write, mut read) = ws.split();
-                let (tx, mut rx) = futures::channel::mpsc::unbounded::<Message>();
-
-                state_clone.ws_sender.set(Some(tx));
-                state_clone.is_connecting.set(false);
-                state_clone.connection_error.set(None);
-
-                state_clone.send(ClientRequest::GetLobbyList);
-
-                spawn_local(async move {
-                    while let Some(msg) = rx.next().await {
-                        let _ = write.send(msg).await;
-                    }
-                });
-
-                spawn_local(async move {
-                    while let Some(msg) = read.next().await {
-                        if let Ok(Message::Text(text)) = msg {
-                            state_clone.process_message(text);
-                        }
-                    }
-                    state_clone.connection_error.set(Some("Connection to server closed.".into()));
-                    state_clone.ws_sender.set(None);
-                });
+        let server = option_env!("COLONIST_WS_URL").unwrap_or("ws://127.0.0.1:8080/ws");
+        let ws_url = format!("{}?id={}", server, player_id_to_use);
+        loop {
+            state.is_connecting.set(true);
+            match WebSocket::open(&ws_url) {
+                Ok(ws) => {
+                    run_connection(state, ws).await;
+                    state.ws_sender.set(None);
+                    state.connection_error.set(Some("No connection to the server, trying again...".into()));
+                }
+                Err(e) => state.connection_error.set(Some(format!("Failed to connect: {:?}", e))),
             }
-            Err(e) => {
-                state_clone.is_connecting.set(false);
-                state_clone.connection_error.set(Some(format!("Failed to connect: {:?}", e)));
-            }
+            TimeoutFuture::new(RECONNECT_DELAY_MS).await;
         }
     });
 

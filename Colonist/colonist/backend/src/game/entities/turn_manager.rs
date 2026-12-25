@@ -60,9 +60,8 @@ impl TurnManager {
         if self.game_over {
             return Err(GameError::InvalidAction);
         }
-        if self.last_roll.is_some()
-        {
-            return Ok((self.last_roll.unwrap(), Vec::new()));
+        if self.last_roll.is_some() {
+            return Err(GameError::InvalidAction);
         }
 
         let roll_value = self.dice.roll();
@@ -138,6 +137,10 @@ impl TurnManager {
             return Err(GameError::InvalidPosition);
         }
 
+        if !self.current_player()?.has_settlement() {
+            return Err(GameError::NotEnoughBuildingsOfThisType);
+        }
+
         if !is_initial {
             self.pay_resources(pid, Settlement.cost())?;
         }
@@ -161,6 +164,9 @@ impl TurnManager {
 
         self.board.build_vertex(pid, pos, Settlement);
 
+        // The new settlement may have cut an opponent's road.
+        self.recalculate_longest_roads();
+
         info!("Player {} built a SETTLEMENT at {:?}", pid, pos);
         Ok(())
     }
@@ -180,6 +186,9 @@ impl TurnManager {
         if vertex.building != Some(Settlement) {
             return Err(GameError::InvalidAction);
         }
+        if !self.current_player()?.has_city() {
+            return Err(GameError::NotEnoughBuildingsOfThisType);
+        }
         self.pay_resources(pid, City.cost())?;
 
         let player = self
@@ -188,7 +197,6 @@ impl TurnManager {
             .get_mut(&pid)
             .ok_or(GameError::PlayerNotFound)?;
         player.use_city()?;
-        player.settlements_left += 1;
 
         self.board.build_vertex(pid, pos, City);
 
@@ -204,43 +212,32 @@ impl TurnManager {
             return Err(GameError::InvalidAction);
         }
 
-        let cost = Road.cost();
-
-        if !is_initial {
-            let player = self
-                .bank
-                .players
-                .get(&pid)
-                .ok_or(GameError::PlayerNotFound)?;
-            if !player.can_pay(&cost) {
-                return Err(GameError::NotEnoughResources);
-            }
-            self.bank.collect_from_player(pid, cost)?;
+        if !self.current_player()?.has_road() {
+            return Err(GameError::NotEnoughBuildingsOfThisType);
         }
-
-        let longest_road_len = {
-            let player = self
-                .bank
-                .players
-                .get_mut(&pid)
-                .ok_or(GameError::PlayerNotFound)?;
-            player.use_road()?;
-            self.board.build_edge(pid, pos, Road);
-
-            self.board.calculate_longest_road(pid)
-        };
+        if !is_initial {
+            self.pay_resources(pid, Road.cost())?;
+        }
 
         let player = self
             .bank
             .players
             .get_mut(&pid)
             .ok_or(GameError::PlayerNotFound)?;
-        player.longest_road = longest_road_len;
+        player.use_road()?;
+        self.board.build_edge(pid, pos, Road);
 
-        self.road_bonus.recalculate(&mut self.bank.players);
+        self.recalculate_longest_roads();
 
         info!("Player {} built a ROAD at {:?}", pid, pos);
         Ok(())
+    }
+
+    fn recalculate_longest_roads(&mut self) {
+        for (pid, player) in self.bank.players.iter_mut() {
+            player.longest_road = self.board.calculate_longest_road(*pid);
+        }
+        self.road_bonus.recalculate(&mut self.bank.players);
     }
 
     pub fn buy_dev_card(&mut self) -> Result<shared::DevCardType, GameError> {
@@ -250,17 +247,9 @@ impl TurnManager {
         cost.add(Wheat, 1);
         cost.add(Ore, 1);
 
-        {
-            let player = self
-                .bank
-                .players
-                .get_mut(&pid)
-                .ok_or(GameError::PlayerNotFound)?;
-            if !player.can_pay(&cost) {
-                return Err(GameError::NotEnoughResources);
-            }
+        if self.bank.dev_cards.is_empty() {
+            return Err(GameError::InvalidAction);
         }
-
         self.bank.collect_from_player(pid, cost)?;
 
         let card = self.bank.dev_cards.pop().ok_or(GameError::InvalidAction)?;
@@ -327,6 +316,9 @@ impl TurnManager {
         Ok(())
     }
     pub fn move_robber(&mut self, hex_coords: Coordinates) -> Result<(), GameError> {
+        if !self.board.hexes.contains_key(&hex_coords) || hex_coords == self.robber.pos {
+            return Err(GameError::InvalidPosition);
+        }
         info!("Robber moved to {:?}", hex_coords);
         self.robber.pos = hex_coords;
         Ok(())
@@ -366,11 +358,11 @@ impl TurnManager {
         self.bank.players.get(&player_id)
     }
 
-    pub fn current_player_mut(&mut self) -> &mut Player {
+    fn current_player(&self) -> Result<&Player, GameError> {
         self.bank
             .players
-            .get_mut(&self.current_player_id)
-            .expect("Current player index must always be valid")
+            .get(&self.current_player_id)
+            .ok_or(GameError::PlayerNotFound)
     }
     pub fn reset_order(&mut self)
     {

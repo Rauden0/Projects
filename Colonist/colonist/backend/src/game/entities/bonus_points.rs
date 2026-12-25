@@ -14,60 +14,39 @@ pub trait BonusCard {
 
     fn player_number(&self, player: &Player) -> usize;
 
+    /// The holder keeps the card until somebody has strictly more than them.
     fn recalculate(&mut self, players: &mut HashMap<Uuid, Player>) {
-        let mut best_player: Option<Uuid> = None;
-        let mut best_value: usize = 0;
-        let mut tie = false;
+        let best_value = players.values().map(|p| self.player_number(p)).max().unwrap_or(0);
+        let mut best_players = players
+            .iter()
+            .filter(|(_, p)| self.player_number(p) == best_value)
+            .map(|(pid, _)| *pid);
 
-        for (pid, player) in players.iter() {
-            let value = self.player_number(player);
+        let old_holder = self.holder();
+        let new_holder = if best_value < self.minimum_number() {
+            None
+        } else if let Some(holder) = best_players.clone().find(|pid| Some(*pid) == old_holder) {
+            Some(holder)
+        } else {
+            let first = best_players.next();
+            if best_players.next().is_some() { None } else { first }
+        };
 
-            if value > best_value {
-                best_value = value;
-                best_player = Some(*pid);
-                tie = false;
-            } else if value == best_value && value != 0 {
-                tie = true;
-            }
-        }
-
-        if tie {
+        if new_holder == old_holder {
             return;
         }
 
-        if best_value < self.minimum_number() {
-            if let Some(old_holder) = self.holder() {
-                if let Some(p) = players.get_mut(&old_holder) {
-                    for _ in 0..self.points() {
-                        p.remove_victory_point();
-                    }
-                }
-            }
-            self.set_holder(None);
-            return;
-        }
-
-        let best_player = best_player.unwrap();
-
-        if self.holder() == Some(best_player) {
-            return;
-        }
-
-        if let Some(old_holder) = self.holder() {
-            if let Some(p) = players.get_mut(&old_holder) {
-                for _ in 0..self.points() {
-                    p.remove_victory_point();
-                }
-            }
-        }
-
-        if let Some(p) = players.get_mut(&best_player) {
+        if let Some(player) = old_holder.and_then(|pid| players.get_mut(&pid)) {
             for _ in 0..self.points() {
-                p.add_victory_point();
+                player.remove_victory_point();
             }
         }
-
-        self.set_holder(Some(best_player));
+        if let Some(player) = new_holder.and_then(|pid| players.get_mut(&pid)) {
+            for _ in 0..self.points() {
+                player.add_victory_point();
+            }
+        }
+        self.set_holder(new_holder);
     }
 }
 

@@ -6,6 +6,7 @@ use dotenv::dotenv;
 use sqlx::postgres::PgPoolOptions;
 use crate::lobby::Lobby;
 use crate::repository::game_repository::GameRepository;
+use crate::repository::game_storage::GameStorage;
 
 mod game;
 mod errors;
@@ -50,7 +51,7 @@ async fn main() -> Result<(), io::Error> {
 
     let games_count = recovered_games.len();
 
-    let lobby = Lobby::new(repo, recovered_games).start();
+    let lobby = Lobby::new(GameStorage::start(repo), recovered_games).start();
 
     info!("COLONIST.RS Server listening at 127.0.0.1:8080");
     info!("Recovered {} active games from database", games_count);

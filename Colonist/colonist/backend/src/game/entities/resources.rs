@@ -33,7 +33,7 @@ impl ResourceSet {
 
     pub fn take(&mut self, res: ResourceType, amount: u32) {
         let entry = self.amounts.entry(res).or_insert(0);
-        *entry -= amount;
+        *entry = entry.saturating_sub(amount);
     }
 
     pub fn add(&mut self, res: ResourceType, amount: u32) {
@@ -55,7 +55,7 @@ impl ResourceSet {
         }
     }
 
-    pub fn get_cards_total(&mut self) -> u32 {
+    pub fn get_cards_total(&self) -> u32 {
         self.amounts.values().sum()
     }
 
@@ -86,6 +86,18 @@ impl ResourceSet {
 
 
 }
+impl From<&Resources> for ResourceSet {
+    fn from(r: &Resources) -> Self {
+        let mut set = ResourceSet::new();
+        set.add(Brick, r.brick.into());
+        set.add(Wood, r.lumber.into());
+        set.add(Sheep, r.wool.into());
+        set.add(Wheat, r.grain.into());
+        set.add(Ore, r.ore.into());
+        set
+    }
+}
+
 impl From<&ResourceSet> for Resources {
     fn from(r: &ResourceSet) -> Self {
         Resources {

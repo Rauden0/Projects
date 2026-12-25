@@ -10,8 +10,13 @@ crate-type = ["cdylib"]
 leptos = { version = "0.6", features = ["csr"] }
 shared = { path = "../shared" }
 serde_json = "1.0"
+gloo-timers = { version = "0.3", features = ["futures"] }
 gloo-net = { version = "0.5", features = ["websocket"] }
 futures = "0.3.31"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["Storage", "Window"] }
 uuid = { version = "1.19.0", features = ["v4"] }
+
+# leptos_macro 0.6 uses syn::visit_mut without enabling the feature itself.
+[build-dependencies]
+syn = { version = "2", features = ["visit-mut"] }

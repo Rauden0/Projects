@@ -1,32 +1,27 @@
 use uuid::Uuid;
-use shared::{ServerMessage, GamePhase, ResourceType};
-use shared::ResourceType::{Brick, Ore, Sheep, Wheat, Wood};
+use shared::{ServerMessage, ResourceType};
 use std::collections::HashSet;
 use shared::ServerMessage::TradeCancelled;
 use crate::game::entities::pending_trade::PendingTrade;
+use crate::game::entities::resources::ResourceSet;
 use crate::lobby::GameInstance;
 
 pub fn handle_bank_trade(pid: Uuid, give: ResourceType, receive: ResourceType, game: &mut GameInstance) -> Result<ServerMessage, String> {
+    game.require_rolled_turn(pid)?;
+    if give == receive {
+        return Err("Choose two different resources".to_string());
+    }
     let tm = &mut game.turn_manager;
-    let is_initial_phase = matches!(game.phase, GamePhase::InitialPlacementRound1 | GamePhase::InitialPlacementRound2);
-
-    if pid != tm.current_player_id {
-        return Err("Wait for your turn!".to_string());
-    }
-
-    if is_initial_phase {
-        return Err("Cannot trade during initial placement!".to_string());
-    }
 
     let ratio = tm.bank.players.get(&pid)
         .map(|player| tm.bank.best_ratio(player, give))
         .unwrap_or(4);
 
     // Build ResourceSets for the trade
-    let mut gives = crate::game::entities::resources::ResourceSet::new();
+    let mut gives = ResourceSet::new();
     gives.add(give, ratio);
 
-    let mut takes = crate::game::entities::resources::ResourceSet::new();
+    let mut takes = ResourceSet::new();
     takes.add(receive, 1);
 
     tm.bank.trade_with_bank(pid, gives, takes)
@@ -37,7 +32,7 @@ pub fn handle_bank_trade(pid: Uuid, give: ResourceType, receive: ResourceType, g
                 received: receive,
             }
         })
-        .map_err(|e| format!("{:?}", e))
+        .map_err(|e| e.to_string())
 }
 
 pub fn handle_trade_offer(
@@ -47,23 +42,16 @@ pub fn handle_trade_offer(
     request: shared::Resources,
     game: &mut GameInstance
 ) -> Result<ServerMessage, String> {
-    let tm = &mut game.turn_manager;
-    let is_initial_phase = matches!(game.phase, GamePhase::InitialPlacementRound1 | GamePhase::InitialPlacementRound2);
+    game.require_rolled_turn(pid)?;
 
-    if pid != tm.current_player_id { return Err("Wait for your turn!".to_string()); }
-    if is_initial_phase { return Err("Cannot trade during initial placement!".to_string()); }
+    let offering = ResourceSet::from(&offer);
+    if offering.get_cards_total() == 0 || ResourceSet::from(&request).get_cards_total() == 0 {
+        return Err("Both sides of a trade have to give something".to_string());
+    }
 
     // Check if proposer has the resources
-    let can_afford = tm.bank.players.get(&pid)
-        .map(|player| {
-            let res = &player.resources;
-            res.amount_of(Brick) >= offer.brick as u32 &&
-                res.amount_of(Wood) >= offer.lumber as u32 &&
-                res.amount_of(Sheep) >= offer.wool as u32 &&
-                res.amount_of(Wheat) >= offer.grain as u32 &&
-                res.amount_of(Ore) >= offer.ore as u32
-        })
-        .unwrap_or(false);
+    let can_afford = game.turn_manager.bank.players.get(&pid)
+        .is_some_and(|player| player.can_pay(&offering));
 
     if !can_afford {
         return Err("You don't have enough resources for this trade".to_string());
@@ -128,11 +116,6 @@ pub fn handle_trade_response(pid: Uuid, offer_id: u64, accept: bool, game: &mut 
 
                 if declined_count >= eligible_count {
                     game.pending_trades.remove(&offer_id);
-                    // Poznámka: Odeslání Cancelled zprávy řeší handlers.rs,
-                    // pokud zjistí, že trade zmizel z mapy, nebo to můžeme nechat tady
-                    // Ale handlers.rs na to nemají trigger.
-                    // V tomto případě vrátíme TradeDeclined a handlers.rs musí zkontrolovat,
-                    // jestli byl trade smazán.
                 }
 
                 Ok(ServerMessage::TradeDeclined {
@@ -141,56 +124,28 @@ pub fn handle_trade_response(pid: Uuid, offer_id: u64, accept: bool, game: &mut 
                 })
             } else {
                 // ACCEPT LOGIC
-                let proposer_can_afford = tm.bank.players.get(&trade.proposer_id)
-                    .map(|player| {
-                        let res = &player.resources;
-                        res.amount_of(Brick) >= trade.offering.brick as u32 &&
-                            res.amount_of(Wood) >= trade.offering.lumber as u32 &&
-                            res.amount_of(Sheep) >= trade.offering.wool as u32 &&
-                            res.amount_of(Wheat) >= trade.offering.grain as u32 &&
-                            res.amount_of(Ore) >= trade.offering.ore as u32
-                    })
-                    .unwrap_or(false);
-
-                let accepter_can_afford = tm.bank.players.get(&pid)
-                    .map(|player| {
-                        let res = &player.resources;
-                        res.amount_of(Brick) >= trade.requesting.brick as u32 &&
-                            res.amount_of(Wood) >= trade.requesting.lumber as u32 &&
-                            res.amount_of(Sheep) >= trade.requesting.wool as u32 &&
-                            res.amount_of(Wheat) >= trade.requesting.grain as u32 &&
-                            res.amount_of(Ore) >= trade.requesting.ore as u32
-                    })
-                    .unwrap_or(false);
+                let proposer_gives = ResourceSet::from(&trade.offering);
+                let accepter_gives = ResourceSet::from(&trade.requesting);
+                let can_afford = |player_id: Uuid, cost: &ResourceSet| {
+                    tm.bank.players.get(&player_id).is_some_and(|player| player.can_pay(cost))
+                };
+                let proposer_can_afford = can_afford(trade.proposer_id, &proposer_gives);
+                let accepter_can_afford = can_afford(pid, &accepter_gives);
 
                 if !proposer_can_afford {
+                    // Nobody can accept this offer any more
                     game.pending_trades.remove(&offer_id);
-                    Err("Proposer no longer has the resources".to_string())
+                    Ok(TradeCancelled { offer_id })
                 } else if !accepter_can_afford {
                     Err("You don't have enough resources for this trade".to_string())
                 } else {
-                    // Build resource sets
-                    let mut proposer_gives = crate::game::entities::resources::ResourceSet::new();
-                    proposer_gives.add(Brick, trade.offering.brick as u32);
-                    proposer_gives.add(Wood, trade.offering.lumber as u32);
-                    proposer_gives.add(Sheep, trade.offering.wool as u32);
-                    proposer_gives.add(Wheat, trade.offering.grain as u32);
-                    proposer_gives.add(Ore, trade.offering.ore as u32);
-
-                    let mut accepter_gives = crate::game::entities::resources::ResourceSet::new();
-                    accepter_gives.add(Brick, trade.requesting.brick as u32);
-                    accepter_gives.add(Wood, trade.requesting.lumber as u32);
-                    accepter_gives.add(Sheep, trade.requesting.wool as u32);
-                    accepter_gives.add(Wheat, trade.requesting.grain as u32);
-                    accepter_gives.add(Ore, trade.requesting.ore as u32);
-
                     if let Err(e) = tm.bank.collect_from_player_to_player(trade.proposer_id, pid, &proposer_gives) {
-                        return Err(format!("Trade failed: {:?}", e));
+                        return Err(format!("Trade failed: {}", e));
                     }
 
                     if let Err(e) = tm.bank.collect_from_player_to_player(pid, trade.proposer_id, &accepter_gives) {
                         let _ = tm.bank.collect_from_player_to_player(pid, trade.proposer_id, &proposer_gives);
-                        return Err(format!("Trade failed: {:?}", e));
+                        return Err(format!("Trade failed: {}", e));
                     }
 
                     game.pending_trades.remove(&offer_id);

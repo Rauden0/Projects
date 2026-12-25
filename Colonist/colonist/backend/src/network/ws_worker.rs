@@ -29,7 +29,6 @@ impl WsWorker {
         ctx.run_interval(HEARTBEAT_INTERVAL, |act, ctx| {
             if Instant::now().duration_since(act.hb) > CLIENT_TIMEOUT {
                 debug!("Client {} timed out", act.id);
-                act.lobby_addr.do_send(Disconnect { player_id: act.id });
                 ctx.stop();
                 return;
             }
@@ -50,8 +49,11 @@ impl Actor for WsWorker {
         });
     }
 
-    fn stopping(&mut self, _: &mut Self::Context) -> Running {
-        self.lobby_addr.do_send(Disconnect { player_id: self.id });
+    fn stopping(&mut self, ctx: &mut Self::Context) -> Running {
+        self.lobby_addr.do_send(Disconnect {
+            addr: ctx.address().recipient(),
+            player_id: self.id,
+        });
         Running::Stop
     }
 }

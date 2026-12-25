@@ -66,6 +66,12 @@ impl DevelopmentCard {
         }
     }
 
+    pub fn is_played(&self) -> bool {
+        match self {
+            Self::Knight(s) | Self::VictoryPoint(s) | Self::RoadBuilder(s) | Self::YearOfPlenty(s) | Self::Monopoly(s) => s.played,
+        }
+    }
+
     pub fn next_turn(&mut self) {
         match self {
             Self::Knight(s) | Self::RoadBuilder(s) | Self::YearOfPlenty(s) | Self::Monopoly(s) => s.next_turn(),

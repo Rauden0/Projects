@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use actix::{AsyncContext, Context, WrapFuture};
 use log::info;
 use uuid::Uuid;
 use shared::{GamePhase, ServerMessage};
@@ -7,7 +6,7 @@ use crate::game::entities::turn_manager::TurnManager;
 use crate::lobby::{GameInstance, Lobby};
 
 impl Lobby { 
-    pub fn handle_leave_game(&mut self, pid: Uuid, game_id: String, ctx: &mut Context<Lobby>) 
+    pub fn handle_leave_game(&mut self, pid: Uuid, game_id: String) 
     {
     let can_leave_result = if let Some(game) = self.games.get(&game_id) {
         if !game.player_ids.contains(&pid) {
@@ -49,20 +48,22 @@ impl Lobby {
     );
 
     if should_remove_game {
-        let gid_for_repo = game_id.clone();
-        let repo = self.repo.clone();
         self.games.remove(&game_id);
-
-        ctx.spawn(async move {
-            let _ = repo.delete_game_instance(&gid_for_repo).await;
-        }.into_actor(self));
+        self.storage.delete(game_id.clone());
 
         info!("Game {} removed as it has no players left", game_id);
+    } else {
+        self.save_game(&game_id);
+        self.refresh_game_for_all(&game_id);
     }
 
         self.broadcast_lobby_status();
     }
-    pub fn handle_join_game(&mut self, pid: Uuid, game_id: String, ctx: &mut Context<Lobby>) {
+    pub fn handle_join_game(&mut self, pid: Uuid, game_id: String) {
+        if self.player_to_game.get(&pid).is_some_and(|current| *current != game_id) {
+            return self.send_error(pid, "You are already in another game");
+        }
+
         let (is_full, already_in) = {
             let Some(game) = self.games.get_mut(&game_id) else {
                 return self.send_error(pid, "Game not found");
@@ -87,24 +88,35 @@ impl Lobby {
             self.player_to_game.insert(pid, game_id.clone());
         }
 
+        let mut first_player = None;
         if is_full {
             if let Some(game) = self.games.get_mut(&game_id) {
                 if game.phase == GamePhase::WaitingForPlayers {
                     game.phase = GamePhase::InitialPlacementRound1;
+                    // The player who created the game may have left in the meantime.
+                    game.turn_manager.reset_order();
+                    first_player = Some(game.turn_manager.current_player_id);
                     info!("Game {} starting!", game_id);
-
-                    let first_player = game.player_ids[0];
-                    self.send_server_msg(pid, ServerMessage::NextTurn { player_id: first_player });
                 }
             }
         }
 
-        self.save_game_async(&game_id, ctx);
+        self.save_game(&game_id);
         self.send_server_msg(pid, ServerMessage::Joined { player_id: pid, game_id: game_id.clone() });
         self.refresh_game_for_all(&game_id);
+        if let Some(player_id) = first_player {
+            self.broadcast_to_game(&game_id, ServerMessage::NextTurn { player_id });
+        }
         self.broadcast_lobby_status();
     }
-    pub fn handle_create_game(&mut self, pid: Uuid, player_count: usize, ctx: &mut Context<Lobby>) {
+    pub fn handle_create_game(&mut self, pid: Uuid, player_count: usize) {
+        if self.player_to_game.contains_key(&pid) {
+            return self.send_error(pid, "You are already in another game");
+        }
+        if !(2..=4).contains(&player_count) {
+            return self.send_error(pid, "A game is for 2 to 4 players");
+        }
+
         let gid = Uuid::new_v4().to_string()[..6].to_string();
         info!("Creating game {} for player {}", gid, pid);
 
@@ -127,6 +139,8 @@ impl Lobby {
             free_roads_remaining: 0,
             year_of_plenty_pending: None,
             monopoly_pending: None,
+            robbable_players: HashSet::new(),
+            last_initial_settlement: None,
         };
 
         game.turn_manager.add_player_with_colour(pid);
@@ -134,7 +148,7 @@ impl Lobby {
         self.games.insert(gid.clone(), game);
         self.player_to_game.insert(pid, gid.clone());
 
-        self.save_game_async(&gid, ctx);
+        self.save_game(&gid);
         self.send_server_msg(pid, ServerMessage::Joined { player_id: pid, game_id: gid.clone() });
         self.refresh_game_for_all(&gid);
         self.broadcast_lobby_status();

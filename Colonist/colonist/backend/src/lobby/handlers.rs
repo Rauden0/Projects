@@ -2,10 +2,9 @@ use super::{Lobby, actions};
 use crate::network::message::{ClientActorMessage, Connect, Disconnect};
 use actions::handle_game_request;
 use actix::prelude::*;
-use log::{error, info};
+use log::info;
 use shared::ServerMessage::MustMoveRobber;
 use shared::{ClientRequest, GamePhase, ServerMessage};
-use std::collections::HashSet;
 
 impl Handler<Connect> for Lobby {
     type Result = ();
@@ -15,13 +14,6 @@ impl Handler<Connect> for Lobby {
         self.sessions.insert(pid, msg.addr);
         if let Some(game_id) = self.player_to_game.get(&pid).cloned() {
             if self.games.contains_key(&game_id) {
-                if self.games.get(&game_id).unwrap().turn_manager.game_over {
-                    error!(
-                        "Player {} attempted to reconnect to game {} which is over",
-                        pid, game_id
-                    );
-                    return;
-                }
                 info!(
                     "Player {} recognized in game {}. Restoring state...",
                     pid, game_id
@@ -44,22 +36,25 @@ impl Handler<Connect> for Lobby {
 impl Handler<Disconnect> for Lobby {
     type Result = ();
     fn handle(&mut self, msg: Disconnect, _: &mut Context<Self>) {
+        // After a page reload the new connection may be registered before the old one closes.
+        if self.sessions.get(&msg.player_id) != Some(&msg.addr) {
+            return;
+        }
         info!("Player {} disconnected", msg.player_id);
         self.sessions.remove(&msg.player_id);
-        self.broadcast_lobby_status();
     }
 }
 
 impl Handler<ClientActorMessage> for Lobby {
     type Result = ();
-    fn handle(&mut self, msg: ClientActorMessage, ctx: &mut Context<Self>) {
+    fn handle(&mut self, msg: ClientActorMessage, _: &mut Context<Self>) {
         let pid = msg.player_id;
 
         match msg.req {
             ClientRequest::CreateGame { .. }
             | ClientRequest::JoinGame { .. }
             | ClientRequest::GetLobbyList | ClientRequest::LeaveGame {..} => {
-                actions::handle_lobby_action(self, pid, msg.req, ctx);
+                actions::handle_lobby_action(self, pid, msg.req);
                 return;
             }
             _ => {}
@@ -69,50 +64,40 @@ impl Handler<ClientActorMessage> for Lobby {
             Some(id) => id.clone(),
             None => return self.send_error(pid, "You are not in a game"),
         };
-        if self.games.get_mut(&gid).unwrap().turn_manager.game_over {
-            return self.send_error(pid, "Game is already over");
-        }
-
-        let action_result = if let Some(game) = self.games.get_mut(&gid) {
-            handle_game_request(pid, msg.req, game)
-        } else {
-            Err("Game not found".to_string())
+        let Some(game) = self.games.get_mut(&gid) else {
+            return self.send_error(pid, "Game not found");
         };
+        let phase_before = game.phase.clone();
+        let action_result = handle_game_request(pid, msg.req, game);
 
         match action_result {
             Ok(msg) => {
-                let game = self.games.get_mut(&gid).unwrap();
-                if game.turn_manager.has_player_won(pid) {
-                    let victory_msg = ServerMessage::PlayerWon {
-                        player_id: pid,
-                        secret_victory_points: game.turn_manager.player_secret_victory_points(pid),
-                    };
-                    self.broadcast_to_game(&gid, victory_msg);
-                self.games.get_mut(&gid).unwrap().turn_manager.game_over = true;
+                if let ServerMessage::DevCardBought { player_id, card_type } = &msg {
+                    // The others may only learn that a card was bought.
+                    let public_msg = ServerMessage::DevCardBought { player_id: *player_id, card_type: None };
+                    let private_msg = ServerMessage::DevCardBought { player_id: *player_id, card_type: card_type.clone() };
+                    for other in game.player_ids.clone() {
+                        let msg = if other == pid { private_msg.clone() } else { public_msg.clone() };
+                        self.send_server_msg(other, msg);
+                    }
+                } else {
+                    self.broadcast_to_game(&gid, msg.clone());
                 }
-                let repo = self.repo.clone();
-                if let Some(instance) = self.games.get(&gid).cloned() {
-                    ctx.spawn(
-                        async move {
-                            let _ = repo.save_game_instance(&instance).await;
-                        }
-                        .into_actor(self),
-                    );
+
+                if let ServerMessage::TradeDeclined { offer_id, .. } = &msg {
+                    let is_closed = self.games.get(&gid).is_some_and(|g| !g.pending_trades.contains_key(offer_id));
+                    if is_closed {
+                        self.broadcast_to_game(&gid, ServerMessage::TradeCancelled { offer_id: *offer_id });
+                    }
                 }
-                self.broadcast_to_game(&gid, msg.clone());
+
                 let mut players_must_discard = Vec::new();
 
                 if let ServerMessage::DiceRolled { dice_1, dice_2, .. } = &msg {
                     if (dice_1 + dice_2) == 7 {
                         if let Some(game) = self.games.get(&gid) {
                             for &p_id in &game.pending_discards {
-                                if let Some(player) = game.turn_manager.bank.players.get(&p_id) {
-                                    let total = player.resources.clone().get_cards_total();
-
-                                    if total > 7 {
-                                        players_must_discard.push((p_id, (total / 2) as usize));
-                                    }
-                                }
+                                players_must_discard.push((p_id, game.required_discard(p_id) as usize));
                             }
                         }
                         info!("7 rolled! Sending ResourceUpdate BEFORE MustDiscardCards");
@@ -138,38 +123,17 @@ impl Handler<ClientActorMessage> for Lobby {
                     self.broadcast_players_update(&gid);
                 }
 
-                if matches!(&msg, ServerMessage::Built { structure_type, .. } if structure_type == "SETTLEMENT" || structure_type == "CITY")
-                {
-                    self.broadcast_players_update(&gid);
-                }
-
                 if let ServerMessage::Built { structure_type, .. } = &msg {
                     if structure_type == "ROAD" {
-                        let phase_check = self
-                            .games
-                            .get(&gid)
-                            .map(|g| {
-                                matches!(
-                                    g.phase,
-                                    GamePhase::InitialPlacementRound1
-                                        | GamePhase::InitialPlacementRound2
-                                )
-                            })
-                            .unwrap_or(false);
-                        if phase_check {
-                            let transitioned = self.advance_initial_placement(&gid);
-                            if transitioned {
-                                let p_msg = ServerMessage::PhaseChanged {
-                                    new_phase: GamePhase::RegularPlay,
-                                };
-                                self.broadcast_to_game(&gid, p_msg);
-
-                            }
+                        if phase_before != GamePhase::RegularPlay {
+                            self.advance_initial_placement(&gid);
                             if let Some(game) = self.games.get(&gid) {
-                                let n_msg = ServerMessage::NextTurn {
-                                    player_id: game.turn_manager.current_player_id,
-                                };
-                                self.broadcast_to_game(&gid, n_msg);
+                                let new_phase = game.phase.clone();
+                                let player_id = game.turn_manager.current_player_id;
+                                if new_phase != phase_before {
+                                    self.broadcast_to_game(&gid, ServerMessage::PhaseChanged { new_phase });
+                                }
+                                self.broadcast_to_game(&gid, ServerMessage::NextTurn { player_id });
                             }
                         }
 
@@ -225,7 +189,7 @@ impl Handler<ClientActorMessage> for Lobby {
                     }
                 }
                 // Victory Point cards auto-grant on purchase, not play
-                if let ServerMessage::DevCardBought { card_type: shared::DevCardType::VictoryPoint, .. } = &msg {
+                if let ServerMessage::DevCardBought { card_type: Some(shared::DevCardType::VictoryPoint), .. } = &msg {
                     self.send_secret_victory_points_to_player(pid, &gid);
                 }
 
@@ -264,37 +228,43 @@ impl Handler<ClientActorMessage> for Lobby {
                 }
 
                 // G. Can Rob Players (After MoveRobber)
-                if let ServerMessage::RobberMoved { new_q, new_r, .. } = &msg {
+                if matches!(msg, ServerMessage::RobberMoved { .. }) {
                     if let Some(game) = self.games.get(&gid) {
-                        let mut robbable_players = HashSet::new();
-                        let adjacent_vertices =
-                            crate::game::entities::board::Board::get_adjacent_vertices((
-                                *new_q, *new_r,
-                            ));
-                        for vertex_coord in &adjacent_vertices {
-                            if let Some(vertex) = game.turn_manager.board.vertices.get(vertex_coord)
-                            {
-                                if vertex.building.is_some() {
-                                    if let Some(owner_id) = vertex.owner {
-                                        // Don't rob yourself
-                                        if owner_id != pid {
-                                            robbable_players.insert(owner_id);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         self.send_server_msg(
                             pid,
                             ServerMessage::CanRobPlayers {
-                                player_ids: robbable_players.into_iter().collect(),
+                                player_ids: game.robbable_players.iter().copied().collect(),
                             },
                         );
                     }
                 }
             }
-            Err(e) => self.send_error(pid, &e),
+            Err(e) => return self.send_error(pid, &e),
         }
+
+        self.finish_game_if_won(&gid);
+        self.save_game(&gid);
+        if self.games.get(&gid).is_some_and(|game| game.turn_manager.game_over) {
+            self.close_game(&gid);
+        }
+    }
+}
+
+impl Lobby {
+    /// A player can only win during their own turn.
+    fn finish_game_if_won(&mut self, gid: &str) {
+        let Some(game) = self.games.get_mut(gid) else { return };
+        let player_id = game.turn_manager.current_player_id;
+        if game.turn_manager.has_player_won(player_id) {
+            let secret_victory_points = game.turn_manager.player_secret_victory_points(player_id);
+            self.broadcast_to_game(gid, ServerMessage::PlayerWon { player_id, secret_victory_points });
+        }
+    }
+
+    /// Frees the players of a finished game, so that they can join another one.
+    fn close_game(&mut self, gid: &str) {
+        self.games.remove(gid);
+        self.player_to_game.retain(|_, game_id| game_id != gid);
+        self.broadcast_lobby_status();
     }
 }

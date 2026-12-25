@@ -255,7 +255,6 @@ pub fn Board() -> impl IntoView {
                                                     q: hex_clone.q,
                                                     r: hex_clone.r,
                                                 });
-                                                state_click.must_move_robber.set(false);
                                             }
                                         />
                                     </Show>
